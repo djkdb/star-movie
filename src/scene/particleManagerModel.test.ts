@@ -13,6 +13,7 @@ import {
   EffectLifecycleRegistry,
   FIREWORK_DURATION_SECONDS,
   FIREWORK_PARTICLE_RANGE,
+  FIREWORKS_FESTIVAL,
   GENRE_FIREWORK_COLORS,
   METEOR_SHOWER_DURATION_SECONDS,
   METEOR_SHOWER_TRAIL_RANGE,
@@ -320,5 +321,42 @@ describe('background meteor scheduler', () => {
 
     expect(controller.getActiveEffects()).toEqual([]);
     expect(clock.pendingTimerCount()).toBe(0);
+  });
+});
+
+describe('fireworks festival', () => {
+  const festivalEvent: RuntimeEvent = {
+    id: 'festival-1',
+    type: 'fireworks-festival',
+    occurredAt: '2026-11-14T00:00:00.000Z',
+    payload: {},
+  };
+
+  it('stages every shell as its own delayed, offset burst across the sky', () => {
+    const effects = createParticleEffectsForEvent(festivalEvent, () => 0.5);
+    expect(effects).toHaveLength(FIREWORKS_FESTIVAL.length);
+    expect(new Set(effects.map(({ id }) => id)).size).toBe(effects.length);
+    for (const [index, effect] of effects.entries()) {
+      expect(effect.kind).toBe('fireworks');
+      expect(effect.celebrationScope).toBe('archive');
+      expect(effect.delaySeconds).toBe(FIREWORKS_FESTIVAL[index]!.delay);
+      expect(effect.stageOffset).toEqual({ x: FIREWORKS_FESTIVAL[index]!.x, y: FIREWORKS_FESTIVAL[index]!.y });
+    }
+  });
+
+  it('starts each shell only when its delay comes up, and cancels pending ones on dispose', () => {
+    const clock = new FakeClock();
+    const controller = new ParticleEffectController(
+      clock,
+      new EffectLifecycleRegistry(clock),
+      () => 0.5,
+    );
+    controller.startEvent(festivalEvent);
+    expect(controller.getActiveEffects()).toHaveLength(1);   // the first shell has no delay
+    clock.advanceBy(1_000);
+    expect(controller.getActiveEffects().length).toBeGreaterThan(1);
+    controller.dispose();
+    clock.advanceBy(20_000);
+    expect(controller.getActiveEffects()).toHaveLength(0);
   });
 });

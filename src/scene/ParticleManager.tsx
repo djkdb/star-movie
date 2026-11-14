@@ -299,6 +299,10 @@ const FIGURE_STAGE: readonly [number, number, number] = [0, 34, -130];
  */
 const FIREWORK_STAGE_DISTANCE = 820;
 const FIREWORK_STAGE_SCALE = 5.5;
+/** Festival shells: each burst at about a third of the celebration figure. */
+const FESTIVAL_SHELL_SCALE = 0.34;
+/** Festival offsets (stage units) → world units at the backdrop distance. */
+const FESTIVAL_OFFSET_SCALE = 2.6;
 /**
  * Spark point-size factor for the staged show, kept small and separate from the
  * figure's spread so a grand burst reads as a dense field of fine star-like
@@ -431,6 +435,19 @@ function sampleShapeTargets(
       }
       break;
     }
+    case 'peony': {
+      // A classic round shell: sparks thrown out over a disc, thickest at the
+      // rim, so it opens like a chrysanthemum.
+      for (let i = 0; i < count; i += 1) {
+        const angle = random() * Math.PI * 2;
+        const r = Math.pow(random(), 0.32) * 0.62;
+        targets.push([Math.cos(angle) * r, Math.sin(angle) * r]);
+      }
+      break;
+    }
+    case 'ring':
+      samplePolyline(ellipseOutline(0.56, 0.56, 0), count, random, 0.02, targets);
+      break;
   }
   return targets;
 }
@@ -555,8 +572,17 @@ export function FireworksVisual({ controller, effect }: FireworksVisualProps) {
     camera.getWorldDirection(forward);
     if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
     forward.multiplyScalar(FIREWORK_STAGE_DISTANCE);
+    // Festival shells spread across the view: shift along the camera's right
+    // and up axes so each one blooms in its own patch of sky.
+    const offset = effect.stageOffset;
+    if (offset !== undefined) {
+      const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      forward.addScaledVector(right, offset.x * FESTIVAL_OFFSET_SCALE);
+      forward.addScaledVector(up, offset.y * FESTIVAL_OFFSET_SCALE);
+    }
     return [forward.x, forward.y, forward.z];
-  }, [camera, isArchiveShow]);
+  }, [camera, effect.stageOffset, isArchiveShow]);
 
   const { sparks, trails } = useMemo(() => buildFireworkGeometries(effect), [effect]);
   const ringGeometry = useMemo(() => new RingGeometry(0.96, 1, 96), []);
@@ -730,7 +756,10 @@ export function FireworksVisual({ controller, effect }: FireworksVisualProps) {
     ?? (isArchiveShow
       ? FIGURE_STAGE
       : [effect.origin.x, effect.origin.y, effect.origin.z]);
-  const stageScale = stagedPosition !== null ? FIREWORK_STAGE_SCALE : 1;
+  // Festival shells are several smaller bursts sharing the sky, not one giant figure.
+  const stageScale = stagedPosition !== null
+    ? FIREWORK_STAGE_SCALE * (effect.stageOffset !== undefined ? FESTIVAL_SHELL_SCALE : 1)
+    : 1;
   const flashScale = figureRadius * 0.8;
 
   return (

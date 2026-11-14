@@ -101,6 +101,15 @@ function SoundIcon({ on }: { on: boolean }) {
   );
 }
 
+/** A shell bursting: a centre spark with rays thrown out around it. */
+const FIREWORKS_ICON = (
+  <UtilityGlyph>
+    <circle cx="12" cy="10" fill="currentColor" r="1.3" stroke="none" />
+    <path d="M12 4.5 V6.5 M12 13.5 V15.5 M6.5 10 H8.5 M15.5 10 H17.5 M8.1 6.1 L9.5 7.5 M14.5 12.5 L15.9 13.9 M15.9 6.1 L14.5 7.5 M9.5 12.5 L8.1 13.9" />
+    <path d="M12 21 V17.5" strokeDasharray="1.2 1.6" />
+  </UtilityGlyph>
+);
+
 /** Corner utilities over the sky: recenter home, and an ambient sound toggle. */
 export function SkyUtilities({ store }: { store: ArchiveStoreApi }) {
   const [soundOn, setSoundOn] = useState(false);
@@ -132,8 +141,21 @@ export function SkyUtilities({ store }: { store: ArchiveStoreApi }) {
     store.getState().commands.requestCameraHome(HOME_POSE);
   };
 
+  const launchFireworks = () => {
+    store.getState().commands.launchFireworksFestival();
+  };
+
   return (
     <div className="sky-utilities">
+      <button
+        aria-label="불꽃놀이 보기"
+        className="sky-utility-button"
+        onClick={launchFireworks}
+        title="불꽃놀이"
+        type="button"
+      >
+        {FIREWORKS_ICON}
+      </button>
       <button
         aria-label="처음 위치로 돌아가기"
         className="sky-utility-button"

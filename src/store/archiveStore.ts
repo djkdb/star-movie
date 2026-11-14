@@ -173,6 +173,8 @@ export interface ArchiveCommands {
   consumeToastEvent(eventId: string): void;
   /** Pushes a soft, non-blocking note toast (memories, first-light moments). */
   pushGentleToast(title: string, message: string): void;
+  /** Sets off the sky-wide fireworks festival (a visual show; nothing is saved). */
+  launchFireworksFestival(): void;
 }
 
 export interface ArchiveStoreState extends Store {
@@ -717,6 +719,22 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
               type: 'gentle-note',
               occurredAt: providers.nowIso(),
               payload: { title, message },
+            },
+          ],
+        },
+      }));
+    },
+    launchFireworksFestival: () => {
+      store.setState((state) => ({
+        runtime: {
+          ...state.runtime,
+          completionEvents: [
+            ...state.runtime.completionEvents,
+            {
+              id: providers.nextUuid(),
+              type: 'fireworks-festival',
+              occurredAt: providers.nowIso(),
+              payload: {},
             },
           ],
         },

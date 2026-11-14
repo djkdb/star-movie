@@ -16,7 +16,39 @@ export const ACHIEVEMENT_FIREWORK_COLOR = '#ffd27a';
  * style: a giant star for new works, a ringed planet for gacha pulls, and a
  * crown for achievements.
  */
-export type FireworkShape = 'star' | 'planet' | 'crown';
+export type FireworkShape = 'star' | 'planet' | 'crown' | 'peony' | 'ring';
+
+/**
+ * The sky-wide fireworks festival: classic round shells (peony) and rings,
+ * staggered across the view so they bloom one after another among the planets
+ * instead of as a single figure. Offsets are in stage units (camera right / up)
+ * at the backdrop distance; delays are seconds after the button is pressed.
+ */
+export const FIREWORKS_FESTIVAL: readonly {
+  delay: number;
+  x: number;
+  y: number;
+  shape: 'peony' | 'ring';
+  color: string;
+}[] = [
+  { delay: 0.0, x: -60, y: -15, shape: 'peony', color: '#ffd27a' },
+  { delay: 0.7, x: 70, y: 15, shape: 'peony', color: '#f472b6' },
+  { delay: 1.5, x: 0, y: 40, shape: 'ring', color: '#5eead4' },
+  { delay: 2.4, x: -95, y: 30, shape: 'peony', color: '#a78bfa' },
+  { delay: 3.1, x: 100, y: -30, shape: 'peony', color: '#60a5fa' },
+  { delay: 3.9, x: 20, y: -20, shape: 'peony', color: '#fb923c' },
+  { delay: 4.8, x: -40, y: 55, shape: 'ring', color: '#fde047' },
+  { delay: 5.6, x: 85, y: 50, shape: 'peony', color: '#f87171' },
+  { delay: 6.4, x: -100, y: -25, shape: 'peony', color: '#34d399' },
+  { delay: 7.1, x: 40, y: 25, shape: 'ring', color: '#f9a8d4' },
+  // The finale: a quick volley across the whole sky.
+  { delay: 8.2, x: -80, y: 5, shape: 'peony', color: '#ffd27a' },
+  { delay: 8.5, x: 80, y: 5, shape: 'peony', color: '#93c5fd' },
+  { delay: 8.8, x: 0, y: 60, shape: 'peony', color: '#f472b6' },
+  { delay: 9.1, x: -35, y: -25, shape: 'ring', color: '#c4b5fd' },
+  { delay: 9.4, x: 45, y: -30, shape: 'ring', color: '#fdba74' },
+  { delay: 9.8, x: 0, y: 10, shape: 'peony', color: '#ffffff' },
+];
 
 /**
  * Genre → firework tint, mirroring each genre galaxy's primary color so a burst
@@ -73,6 +105,10 @@ export interface ParticleEffectDescriptor {
    * backdrop figure instead of a burst at the work's own position.
    */
   celebrationScope?: 'single' | 'archive';
+  /** Seconds to wait before this effect starts (festival shells go up in turn). */
+  delaySeconds?: number;
+  /** Stage-space offset (camera right / up) from the straight-ahead backdrop spot. */
+  stageOffset?: { x: number; y: number };
 }
 
 export interface ParticleTimer {
@@ -419,6 +455,18 @@ export function createParticleEffectsForEvent(
           durationSeconds: 1.5,
         }),
       ];
+    case 'fireworks-festival':
+      return FIREWORKS_FESTIVAL.map((shell, index) => ({
+        ...descriptor(event, 'fireworks', index, random, {
+          particleCount: minimumCounts ? 700 : 1100,
+          durationSeconds: FIREWORK_DURATION_SECONDS,
+          color: shell.color,
+          shape: shell.shape,
+          celebrationScope: 'archive',
+        }),
+        delaySeconds: shell.delay,
+        stageOffset: { x: shell.x, y: shell.y },
+      }));
     case 'achievement-unlocked':
       // A giant warm-gold crown figure across the backdrop sky.
       return [
@@ -438,6 +486,8 @@ export function createParticleEffectsForEvent(
 export class ParticleEffectController {
   private readonly effects = new Map<string, ParticleEffectDescriptor>();
   private readonly listeners = new Set<(effects: readonly ParticleEffectDescriptor[]) => void>();
+  /** Timers for festival shells that have not gone up yet. */
+  private readonly pendingStarts = new Set<number>();
 
   constructor(
     private readonly timer: ParticleTimer,
@@ -450,7 +500,19 @@ export class ParticleEffectController {
     quality: ParticleEffectQualityOptions = {},
   ): readonly ParticleEffectDescriptor[] {
     const effects = createParticleEffectsForEvent(event, this.random, quality);
-    for (const effect of effects) this.start(effect);
+    for (const effect of effects) {
+      const delay = effect.delaySeconds ?? 0;
+      if (delay <= 0) {
+        this.start(effect);
+        continue;
+      }
+      // Festival shells go up one after another, not all at once.
+      const timerId = this.timer.setTimeout(() => {
+        this.pendingStarts.delete(timerId);
+        this.start(effect);
+      }, delay * 1_000);
+      this.pendingStarts.add(timerId);
+    }
     return effects;
   }
 
@@ -500,6 +562,8 @@ export class ParticleEffectController {
   }
 
   dispose(): void {
+    for (const timerId of this.pendingStarts) this.timer.clearTimeout(timerId);
+    this.pendingStarts.clear();
     this.effects.clear();
     this.registry.cleanupAll();
     this.emit();
