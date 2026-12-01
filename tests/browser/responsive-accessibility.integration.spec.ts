@@ -276,7 +276,7 @@ test.describe('accessible browser acceptance', () => {
     await expect(constellationName).toBeFocused();
     await constellationName.pressSequentially('Keyboard Route');
     await activateWithKeyboard(page, page.getByRole('button', { name: '별자리 생성' }));
-    await expect(page.getByText('별자리를 만들었습니다.')).toBeVisible();
+    await expect(page.getByText('별자리를 이었어요.')).toBeVisible();
 
     await openPanel(page, '작품 DOM 탐색 패널');
     const constellation = page.getByRole('button', { name: 'Keyboard Route (2개 작품)' });
