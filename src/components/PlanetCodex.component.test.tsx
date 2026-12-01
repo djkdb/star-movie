@@ -79,7 +79,7 @@ describe('PlanetCodexPanel', () => {
     const store = createStoreWithTickets(4); // fewer than five stars => no ticket
     render(<PlanetCodexPanel store={store} />);
 
-    const button = screen.getByRole('button', { name: '티켓이 없습니다' });
+    const button = screen.getByRole('button', { name: '티켓이 없어요' });
     expect(button).toHaveProperty('disabled', true);
   });
 });

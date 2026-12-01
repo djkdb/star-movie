@@ -104,9 +104,24 @@ export interface ListViewModel {
   activeConstellations: ActiveConstellationListItemViewModel[];
   archivedWorks: ArchivedWorkListItemViewModel[];
   activeWorkCount: number;
-  activeWorksEmptyMessage: '조건에 맞는 작품이 없습니다' | null;
-  archiveEmptyMessage: '보관된 작품이 없습니다' | null;
+  activeWorksEmptyMessage: ActiveWorksEmptyMessage | null;
+  archiveEmptyMessage: typeof EMPTY_BLACKHOLE_MESSAGE | null;
 }
+
+/**
+ * An empty list means one of two different things, and the old copy only said
+ * the second: a sky with nothing in it yet, and a search that found nothing.
+ * Telling a first-time visitor that no work matches their conditions, when
+ * they have set no conditions, is the kind of line that makes an app feel
+ * like a form.
+ */
+export const EMPTY_SKY_MESSAGE = '아직 하늘이 비어 있어요';
+export const NO_SEARCH_MATCH_MESSAGE = '그런 별은 아직 하늘에 없어요';
+export const EMPTY_BLACKHOLE_MESSAGE = '블랙홀은 아직 비어 있어요';
+
+export type ActiveWorksEmptyMessage =
+  | typeof EMPTY_SKY_MESSAGE
+  | typeof NO_SEARCH_MATCH_MESSAGE;
 
 /** Decimal half-away-from-zero rounding, independent of Math.round's negative tie behavior. */
 export function roundHalfAwayFromZero(value: number, fractionDigits = 0): number {
@@ -324,6 +339,8 @@ export function selectListViewModel(
   const activeWorks = selectActiveWorks(store.persisted.stars, resolvedSelection)
     .map(toActiveWorkListItem);
   const archivedWorks = selectArchivedWorks(store.persisted.blackholeArchive);
+  const isFiltering = resolvedSelection.searchQuery.trim().length > 0
+    || resolvedSelection.selectedGenres.size > 0;
 
   return {
     activeWorks,
@@ -334,9 +351,9 @@ export function selectListViewModel(
     archivedWorks,
     activeWorkCount: activeWorks.length,
     activeWorksEmptyMessage: activeWorks.length === 0
-      ? '조건에 맞는 작품이 없습니다'
+      ? (isFiltering ? NO_SEARCH_MATCH_MESSAGE : EMPTY_SKY_MESSAGE)
       : null,
-    archiveEmptyMessage: archivedWorks.length === 0 ? '보관된 작품이 없습니다' : null,
+    archiveEmptyMessage: archivedWorks.length === 0 ? EMPTY_BLACKHOLE_MESSAGE : null,
   };
 }
 

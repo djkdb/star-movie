@@ -8,6 +8,7 @@ import {
 import { useStore } from 'zustand';
 
 import { RATING_GLOW_COLORS } from '../domain/ratingGlow';
+import { formatWatchedDate, formatWatchedDistance } from '../domain/watchedDateText';
 import { posterUrl } from '../services/tmdbClient';
 import { exportStarCard } from '../share/starCardExporter';
 import type { ArchiveStoreApi } from '../store/archiveStore';
@@ -18,6 +19,11 @@ import {
 } from './cardViewportLayout';
 import { useModalFocusTrap } from './useModalFocusTrap';
 import { GenreBadge, RatingDisplay } from './WorkMetadata';
+import {
+  HARD_DELETE_DESCRIPTION,
+  NO_REVIEW_TEXT,
+  SOFT_DELETE_DESCRIPTION,
+} from './copy';
 import { SparkleIcon } from './icons';
 
 type DeleteMode = 'hard' | 'soft';
@@ -142,6 +148,8 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
     if (result.ok) setPendingDelete(null);
   };
 
+  const distance = formatWatchedDistance(star.watchedDate, new Date());
+
   const glowStyle = {
     '--work-glow-color': RATING_GLOW_COLORS[star.rating],
   } as CSSProperties;
@@ -168,7 +176,10 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
       >
         닫기
       </button>
-      <p className="eyebrow">SELECTED STAR</p>
+      {/* The eyebrow used to read SELECTED STAR — a label for the app's own
+          state, in a language this app is not written in. How long ago you
+          watched it is the thing you actually feel on opening an old star. */}
+      <p className="work-card-when">{distance ?? '내 하늘의 별'}</p>
       <div className={poster !== null ? 'work-card-heading has-poster' : 'work-card-heading'}>
         {poster !== null && (
           <button
@@ -199,8 +210,10 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
           <dd>{star.director}</dd>
         </div>
         <div>
-          <dt>감상일</dt>
-          <dd><time dateTime={star.watchedDate}>{star.watchedDate}</time></dd>
+          <dt>본 날</dt>
+          <dd>
+            <time dateTime={star.watchedDate}>{formatWatchedDate(star.watchedDate)}</time>
+          </dd>
         </div>
         {star.watchedWith !== undefined && (
           <div>
@@ -211,12 +224,14 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
         {star.emotion !== undefined && (
           <div>
             <dt>그날의 감정</dt>
-            <dd>{star.emotion}</dd>
+            <dd><span className="emotion-tag">{star.emotion}</span></dd>
           </div>
         )}
         <div className="work-card-review">
           <dt>감상평</dt>
-          <dd>{star.review.length === 0 ? '작성된 감상평이 없습니다.' : star.review}</dd>
+          <dd className={star.review.length === 0 ? 'is-unwritten' : undefined}>
+            {star.review.length === 0 ? NO_REVIEW_TEXT : star.review}
+          </dd>
         </div>
       </dl>
       <div className="work-card-actions">
@@ -287,8 +302,8 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
           affectedConstellationNames={pendingDelete.affectedConstellationNames}
           confirmLabel={pendingDelete.mode === 'hard' ? '영구 삭제 실행' : '블랙홀 이동 실행'}
           description={pendingDelete.mode === 'hard'
-            ? '이 작품은 복원할 수 없도록 영구 삭제되며 블랙홀 아카이브에 보관되지 않습니다.'
-            : '이 작품을 블랙홀 아카이브로 이동하고 별자리 연결에서 제거합니다.'}
+            ? HARD_DELETE_DESCRIPTION
+            : SOFT_DELETE_DESCRIPTION}
           onCancel={() => setPendingDelete(null)}
           onConfirm={confirmDelete}
           title={pendingDelete.mode === 'hard' ? '영구 삭제 확인' : '블랙홀 이동 확인'}

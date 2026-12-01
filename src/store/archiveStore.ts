@@ -935,8 +935,8 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
           constellation.starIds.filter((starId) => activeIds.has(starId)),
         ).size;
         if (activeReferenceCount < 2) {
-          return validationFailure('활성 작품이 2개 이상 필요합니다', {
-            constellationId: ['활성 작품이 2개 이상 필요합니다'],
+          return validationFailure('별이 2개 이상 있어야 이을 수 있어요', {
+            constellationId: ['별이 2개 이상 있어야 이을 수 있어요'],
           });
         }
       } else {

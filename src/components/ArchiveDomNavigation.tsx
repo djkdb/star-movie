@@ -48,11 +48,11 @@ export function ArchiveDomNavigation({ store }: ArchiveDomNavigationProps) {
           <p aria-live="polite" className="constellation-operation-status">
             {draft.phase === 'selecting'
               ? `별자리 연결 순서 선택 중: ${draft.starIds.length}/200개`
-              : '별자리 이름을 입력하는 동안 작품 선택이 잠겼습니다.'}
+              : '별자리 이름을 적는 동안에는 별을 고를 수 없어요.'}
           </p>
         )}
         {stars.length === 0 ? (
-          <p className="empty-state">등록된 작품이 없습니다</p>
+          <p className="empty-state">아직 기록한 작품이 없어요</p>
         ) : (
           <ul aria-describedby="active-work-navigation-description" className="navigation-list">
             {stars.map((star) => {
@@ -104,7 +104,7 @@ export function ArchiveDomNavigation({ store }: ArchiveDomNavigationProps) {
                   </button>
                   {disabled && (
                     <span className="disabled-reason" id={reasonId}>
-                      활성 작품이 2개 이상 필요합니다
+                      별이 2개 이상 있어야 이을 수 있어요
                     </span>
                   )}
                 </li>

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useStore } from 'zustand';
 
+import { formatStoredDay } from '../domain/watchedDateText';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import { ConfirmDialog } from './ConfirmDialog';
+import { NO_REVIEW_TEXT } from './copy';
 
 interface PendingArchiveDelete {
   starId: string;
@@ -53,7 +55,7 @@ export function BlackholeArchive({
       </div>
 
       {archivedWorks.length === 0 ? (
-        <p className="empty-state" aria-live="polite">보관된 작품이 없습니다</p>
+        <p className="empty-state" aria-live="polite">블랙홀은 아직 비어 있어요</p>
       ) : (
         <ul className="archive-list">
           {archivedWorks.map((work) => (
@@ -66,11 +68,11 @@ export function BlackholeArchive({
                 </div>
                 <div>
                   <dt>보관일</dt>
-                  <dd><time dateTime={work.discardedAt}>{work.discardedAt}</time></dd>
+                  <dd><time dateTime={work.discardedAt}>{formatStoredDay(work.discardedAt)}</time></dd>
                 </div>
                 <div>
                   <dt>감상평</dt>
-                  <dd>{work.review.length === 0 ? '작성된 감상평이 없습니다.' : work.review}</dd>
+                  <dd>{work.review.length === 0 ? NO_REVIEW_TEXT : work.review}</dd>
                 </div>
               </dl>
               <div className="archive-actions">
@@ -98,7 +100,7 @@ export function BlackholeArchive({
         <ConfirmDialog
           affectedConstellationNames={pendingDelete.affectedConstellationNames}
           confirmLabel="영구 삭제 실행"
-          description={`${pendingDelete.title} 작품을 블랙홀 아카이브에서도 영구 삭제합니다.`}
+          description={`${pendingDelete.title} 작품을 블랙홀에서도 영구히 지웁니다. 되돌릴 수 없어요.`}
           onCancel={() => setPendingDelete(null)}
           onConfirm={confirmPermanentDelete}
           title="보관 작품 영구 삭제 확인"

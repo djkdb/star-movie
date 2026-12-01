@@ -44,7 +44,7 @@ function toastContent(event: Readonly<{ type: string; payload: Readonly<Record<s
     const name = stringPayload(event.payload, 'name') ?? '업적';
     return {
       title: `업적 해금: ${name}`,
-      message: stringPayload(event.payload, 'description') ?? '새 업적을 달성했습니다.',
+      message: stringPayload(event.payload, 'description') ?? '새 업적을 달성했어요.',
       variant: 'unlock',
     };
   }
@@ -55,7 +55,7 @@ function toastContent(event: Readonly<{ type: string; payload: Readonly<Record<s
     const rewardType = event.payload.rewardType === 'planet' ? '행성' : '보상 은하';
     return {
       title: `${targetLabel} 마일스톤 해금`,
-      message: `${rewardType} 보상이 우주에 나타났습니다.`,
+      message: `${rewardType} 하나가 우주에 나타났어요.`,
       variant: 'unlock',
     };
   }
@@ -72,7 +72,7 @@ function toastContent(event: Readonly<{ type: string; payload: Readonly<Record<s
     return {
       title: event.type === 'user-save-failed' ? '저장 실패' : '작업 실패',
       message: stringPayload(event.payload, 'message')
-        ?? '작업을 저장하지 못했습니다. 다시 시도해 주세요.',
+        ?? '저장하지 못했어요. 잠시 후 다시 시도해 주세요.',
       variant: 'danger',
     };
   }

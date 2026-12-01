@@ -238,7 +238,7 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     await user.click(drawerToggle);
     expect(drawer).toHaveAttribute('data-drawer-state', 'open');
 
-    const activeSection = screen.getByRole('heading', { name: '활성 작품 (2)' }).closest('section');
+    const activeSection = screen.getByRole('heading', { name: '하늘의 별 (2)' }).closest('section');
     expect(activeSection).not.toBeNull();
     const activeButtons = within(activeSection!).getAllByRole('button');
     expect(activeButtons[0]).toHaveTextContent('Drama High');
@@ -246,10 +246,10 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     expect(screen.getByText('기억할 장면')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '드라마' }));
-    expect(screen.getByRole('heading', { name: '활성 작품 (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '하늘의 별 (1)' })).toBeInTheDocument();
     expect(screen.queryByText('SF Low')).not.toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('heading', { name: '활성 작품 (1)' }).closest('section')!)
+    await user.click(within(screen.getByRole('heading', { name: '하늘의 별 (1)' }).closest('section')!)
       .getByRole('button'));
     expect(store.getState().runtime.pendingCameraRequest).toEqual({
       type: 'star',
@@ -263,14 +263,14 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     });
 
     await user.type(screen.getByLabelText('검색'), 'missing');
-    expect(screen.getByText('조건에 맞는 작품이 없습니다')).toBeInTheDocument();
+    expect(screen.getByText('그런 별은 아직 하늘에 없어요')).toBeInTheDocument();
 
     act(() => {
       store.setState((state) => ({
         persisted: { ...state.persisted, blackholeArchive: [] },
       }));
     });
-    expect(screen.getByText('보관된 작품이 없습니다')).toBeInTheDocument();
+    expect(screen.getByText('블랙홀은 아직 비어 있어요')).toBeInTheDocument();
   });
 
   it('R7.9 supports drawer, search empty state, sorting, and work focus by keyboard', async () => {
@@ -289,7 +289,7 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     const search = screen.getByRole('searchbox', { name: '검색' });
     expect(search).toHaveFocus();
     await user.type(search, 'missing');
-    expect(screen.getByRole('status')).toHaveTextContent('조건에 맞는 작품이 없습니다');
+    expect(screen.getByRole('status')).toHaveTextContent('그런 별은 아직 하늘에 없어요');
 
     await user.clear(search);
     await user.tab();
@@ -298,7 +298,7 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     await user.keyboard('{ArrowDown}');
     expect(sort).toHaveValue('latest');
 
-    const activeSection = screen.getByRole('heading', { name: '활성 작품 (2)' }).closest('section');
+    const activeSection = screen.getByRole('heading', { name: '하늘의 별 (2)' }).closest('section');
     expect(activeSection).not.toBeNull();
     const firstWork = within(activeSection!).getAllByRole('button')[0];
     await user.tab();
@@ -328,7 +328,7 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     render(<ListView store={store} />);
 
     const rows = () => within(
-      screen.getByRole('heading', { name: '활성 작품 (42)' }).closest('section')!,
+      screen.getByRole('heading', { name: '하늘의 별 (42)' }).closest('section')!,
     ).getAllByRole('button').filter((button) => button.className !== 'section-more');
 
     expect(rows()).toHaveLength(12);

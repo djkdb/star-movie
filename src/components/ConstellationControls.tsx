@@ -41,7 +41,7 @@ export function ConstellationControls({ store }: ConstellationControlsProps) {
     event.preventDefault();
     const result = store.getState().commands.createConstellation(name);
     if (result.ok) {
-      setStatus('별자리를 만들었습니다.');
+      setStatus('별자리를 이었어요.');
       setName('');
     } else {
       setStatus(result.error.message);
@@ -57,8 +57,8 @@ export function ConstellationControls({ store }: ConstellationControlsProps) {
       return;
     }
     setStatus(result.value.constellationIds.length === 0
-      ? '자동 생성할 장르가 없습니다.'
-      : `${result.value.constellationIds.length}개의 장르 별자리를 만들었습니다.`);
+      ? '별자리로 묶을 장르가 아직 없어요.'
+      : `장르 별자리 ${result.value.constellationIds.length}개를 이었어요.`);
   };
 
   return (

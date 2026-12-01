@@ -215,4 +215,37 @@ test.describe('design system', () => {
     expect(reach!.buttonVisible).toBe(true);
     expect(reach!.barReachesPanelEdge).toBe(true);
   });
+  test('no Hangul is tracked out like Latin small caps', async ({ page }) => {
+    await openAllPanels(page);
+    // The star card carries the worst of it, so it has to be on screen.
+    await page.getByRole('button', { name: 'Seed Voyage 상세 및 관리' }).click();
+    await page.waitForTimeout(400);
+
+    const tracked = await page.evaluate(() => {
+      // Every Hangul syllable is already a fixed-width block. Space added
+      // between them does not read as considered typography, it reads as
+      // text coming apart — 1년 8개월 전 arriving as 1 년 8 개 월 전. The
+      // Latin wordmark keeps its tracking; this only looks at Korean.
+      const hangul = /[가-힣]/;
+      return [...document.querySelectorAll('body *')]
+        .filter((el) => el.children.length === 0)
+        .filter((el) => hangul.test(el.textContent ?? ''))
+        // Screen-reader-only text is clipped into a 1px box and never
+        // rendered for eyes, so its spacing cannot look like anything.
+        .filter((el) => {
+          const box = el.getBoundingClientRect();
+          return box.width > 2 && box.height > 2;
+        })
+        .filter((el) => {
+          const spacing = Number.parseFloat(getComputedStyle(el).letterSpacing);
+          return Number.isFinite(spacing) && spacing > 0.3;
+        })
+        .map((el) => {
+          const spacing = getComputedStyle(el).letterSpacing;
+          return `${el.className || el.tagName} @${spacing}: ${el.textContent?.trim().slice(0, 14)}`;
+        });
+    });
+
+    expect(tracked).toEqual([]);
+  });
 });

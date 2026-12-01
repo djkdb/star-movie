@@ -18,6 +18,7 @@ import {
 
 import { BlackholeArchive } from '../components/BlackholeArchive';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SOFT_DELETE_DESCRIPTION } from '../components/copy';
 import { useModalFocusTrap } from '../components/useModalFocusTrap';
 import type {
   ArchivedStar,
@@ -971,7 +972,7 @@ export function SpaceCanvas({
         <ConfirmDialog
           affectedConstellationNames={pendingMove.affectedConstellationNames}
           confirmLabel="블랙홀 이동 실행"
-          description="이 작품을 블랙홀 아카이브로 이동하고 별자리 연결에서 제거합니다."
+          description={SOFT_DELETE_DESCRIPTION}
           onCancel={() => setPendingMove(null)}
           onConfirm={confirmBlackholeMove}
           title="블랙홀 이동 확인"

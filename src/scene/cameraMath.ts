@@ -7,7 +7,7 @@ export const CAMERA_FOCUS_DURATION_SECONDS = 0.7;
 export const STAR_FOCUS_DISTANCE = 8;
 export const CONSTELLATION_FIT_PADDING = 1.15;
 export const CONSTELLATION_FIT_REJECTION_REASON =
-  '활성 작품이 2개 이상 필요합니다' as const;
+  '별이 2개 이상 있어야 이을 수 있어요' as const;
 
 const MINIMUM_FIT_DISTANCE = 2;
 const VECTOR_EPSILON = 1e-9;

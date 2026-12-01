@@ -137,7 +137,7 @@ function SceneArchiveProjection({ store }: { store: ArchiveStoreApi }) {
 }
 
 function activeWorkSection(): HTMLElement {
-  const section = screen.getByRole('heading', { name: /활성 작품 \(\d+\)/ }).closest('section');
+  const section = screen.getByRole('heading', { name: /하늘의 별 \(\d+\)/ }).closest('section');
   if (section === null) throw new Error('Active work section was not rendered');
   return section;
 }

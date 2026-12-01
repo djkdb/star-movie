@@ -191,7 +191,7 @@ export function CloudSyncPanel({ store, gateway: injected }: CloudSyncPanelProps
         setRemote(result.value.meta);
         store.getState().commands.pushGentleToast(
           '클라우드에서 불러왔어요',
-          `작품 ${applied.value.workCount}편이 다시 하늘에 떠올랐습니다.`,
+          `작품 ${applied.value.workCount}편이 다시 하늘에 떠올랐어요.`,
         );
       }
     } catch {

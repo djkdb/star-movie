@@ -94,7 +94,7 @@ export function DataTransferPanel({ store }: { store: ArchiveStoreApi }) {
     if (result.ok) {
       store.getState().commands.pushGentleToast(
         '기록을 되살렸어요',
-        `작품 ${result.value.workCount}편이 다시 하늘에 떠올랐습니다.`,
+        `작품 ${result.value.workCount}편이 다시 하늘에 떠올랐어요.`,
       );
     }
     // A failed import already surfaces its own toast through the store.

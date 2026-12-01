@@ -88,7 +88,8 @@ describe('WorkCard', () => {
     expect(rating).toHaveTextContent('5/5');
     expect(rating.querySelectorAll('.star-glyph.is-filled')).toHaveLength(5);
     expect(screen.getByText('우주와 가족에 관한 영화')).toBeInTheDocument();
-    expect(screen.getByText('2025-04-01')).toBeInTheDocument();
+    // The card says the date the way a person would, not as a column value.
+    expect(screen.getByText('2025년 4월 1일 화요일')).toBeInTheDocument();
     expect(screen.getByText('Christopher Nolan')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '별자리에 묶기' }));
@@ -213,7 +214,7 @@ describe('BlackholeArchive and DOM navigation', () => {
   it('R12.6-R12.8 shows an empty state, complete archive details, and restores through a DOM button', async () => {
     const emptyStore = createHarness();
     const { unmount } = render(<BlackholeArchive store={emptyStore} />);
-    expect(screen.getByText('보관된 작품이 없습니다')).toBeInTheDocument();
+    expect(screen.getByText('블랙홀은 아직 비어 있어요')).toBeInTheDocument();
     unmount();
 
     const store = createHarness();
@@ -228,12 +229,16 @@ describe('BlackholeArchive and DOM navigation', () => {
     expect(screen.getByRole('heading', { name: 'Dune' })).toBeInTheDocument();
     expect(screen.getByText('거대한 사막의 시작')).toBeInTheDocument();
     expect(screen.getByText('Denis Villeneuve')).toBeInTheDocument();
-    expect(screen.getByText(NOW)).toBeInTheDocument();
+    // The stored timestamp is still the machine-readable dateTime attribute;
+    // what the row shows is the day it happened.
+    expect(screen.getByText('2025년 4월 5일')).toBeInTheDocument();
+    expect(screen.getByText('2025년 4월 5일').closest('time'))
+      .toHaveAttribute('dateTime', NOW);
 
     await user.click(screen.getByRole('button', { name: 'Dune 복원' }));
     expect(store.getState().persisted.stars.some(({ id }) => id === starId)).toBe(true);
     expect(store.getState().persisted.blackholeArchive).toEqual([]);
-    expect(screen.getByText('보관된 작품이 없습니다')).toBeInTheDocument();
+    expect(screen.getByText('블랙홀은 아직 비어 있어요')).toBeInTheDocument();
   });
 
   it('R10.8 R12.13 provides DOM selection/deletion and disables invalid constellation focus with the required reason', async () => {
@@ -255,7 +260,7 @@ describe('BlackholeArchive and DOM navigation', () => {
       name: '우주 고전 (1개 작품)',
     });
     expect(constellationButton).toBeDisabled();
-    expect(constellationButton).toHaveAccessibleDescription('활성 작품이 2개 이상 필요합니다');
+    expect(constellationButton).toHaveAccessibleDescription('별이 2개 이상 있어야 이을 수 있어요');
 
     await user.click(screen.getByRole('button', { name: 'Solaris 상세 및 관리' }));
     expect(screen.getByRole('complementary', { name: 'Solaris' })).toBeInTheDocument();

@@ -196,11 +196,15 @@ describe('ListView selectors', () => {
     });
     expect(list.activeWorksEmptyMessage).toBeNull();
 
+    // An unmatched search and a sky that is simply empty are different
+     // situations, and say different things.
     expect(selectListViewModel(state, { searchQuery: 'missing' })).toMatchObject({
       activeWorks: [],
       activeWorkCount: 0,
-      activeWorksEmptyMessage: '조건에 맞는 작품이 없습니다',
+      activeWorksEmptyMessage: '그런 별은 아직 하늘에 없어요',
     });
+    expect(selectListViewModel(createDefaultStore()).activeWorksEmptyMessage)
+      .toBe('아직 하늘이 비어 있어요');
   });
 
   it('R10.6 keeps only constellations with two ordered active references', () => {
@@ -236,7 +240,7 @@ describe('ListView selectors', () => {
 
   it('R12.7 exposes archive section fields and empty-state text', () => {
     const state = createDefaultStore();
-    expect(selectListViewModel(state).archiveEmptyMessage).toBe('보관된 작품이 없습니다');
+    expect(selectListViewModel(state).archiveEmptyMessage).toBe('블랙홀은 아직 비어 있어요');
 
     state.persisted.blackholeArchive = [createArchivedStar(1)];
     expect(selectListViewModel(state)).toMatchObject({

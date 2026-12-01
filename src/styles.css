@@ -1412,6 +1412,38 @@ body {
   grid-template-columns: 1fr !important;
 }
 
+/* The card's "how long ago" line. It borrowed .eyebrow, which is tuned for
+   the Latin wordmark at 0.44em of tracking — on Hangul that came out as
+   1 년 8 개 월 전. Same size and colour, none of the tracking. */
+.work-card-when {
+  margin: 0 0 0.5rem;
+  color: var(--accent);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+/* The one word you chose for that night. It was set in the same grey as the
+   director's name, which made the most personal thing on the card the least
+   visible one. */
+.emotion-tag {
+  display: inline-block;
+  padding: 0.16rem 0.6rem;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+  color: var(--accent-strong);
+  font-size: var(--t-xs);
+  font-weight: 500;
+}
+
+/* A night you said nothing about is still a night, so the line is set in the
+   card's quietest voice rather than as an error about a missing field. */
+.work-card-review dd.is-unwritten {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
 .dialog-backdrop {
   position: fixed;
   z-index: 50;
@@ -3368,6 +3400,42 @@ progress::-moz-progress-bar {
 .transfer-compare .transfer-summary {
   display: grid;
   gap: 0.2rem;
+}
+
+/* ============================================================
+   Hangul does not take tracking
+   Latin small caps need letter-spacing to breathe; Hangul does
+   not. Every syllable is already a fixed-width block, so adding
+   space between them does not look considered — it looks like
+   the text has come loose. Measured on screen, eight rules were
+   tracking Korean out: the worst put 3.84px between the
+   syllables of 1년 8개월 전, which read as 1 년 8 개 월 전.
+   The Latin wordmark keeps its tracking; everything that holds
+   Korean gets it taken away.
+   ============================================================ */
+.work-card-details dt,
+.archive-list-item dt,
+.hud-statistics dt,
+.list-controls label,
+.list-view h3,
+.genre-badge,
+.panel-action,
+.planet-codex-rate,
+.watchlist-count,
+.transfer-compare h3,
+.status-badge,
+.new-badge {
+  letter-spacing: normal;
+}
+
+/* The uppercase switch does nothing to Hangul and everything to the stray
+   Latin inside it — SF became S F, with the tracking, in a genre badge. */
+.work-card-details dt,
+.archive-list-item dt,
+.list-controls label,
+.list-view h3,
+.transfer-compare h3 {
+  text-transform: none;
 }
 
 /* ---- Welcome gate (first visit) ---- */

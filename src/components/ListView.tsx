@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
+import { formatStoredDay } from '../domain/watchedDateText';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import {
+  EMPTY_SKY_MESSAGE,
   selectListViewModel,
   type ListSortOption,
 } from '../store/selectors';
@@ -111,9 +113,18 @@ export function ListView({ store }: ListViewProps) {
         </div>
 
         <section aria-labelledby="active-work-heading">
-          <h3 id="active-work-heading">활성 작품 ({viewModel.activeWorkCount})</h3>
+          {/* "활성 작품" is how the store thinks of them. In the sky they
+              are stars, and the black hole below is what they are not. */}
+          <h3 id="active-work-heading">하늘의 별 ({viewModel.activeWorkCount})</h3>
           {viewModel.activeWorksEmptyMessage !== null ? (
-            <EmptyState role="status" title={viewModel.activeWorksEmptyMessage} variant="archive" />
+            <EmptyState
+              hint={viewModel.activeWorksEmptyMessage === EMPTY_SKY_MESSAGE
+                ? '첫 작품을 기록하면 여기에 별이 하나 떠요.'
+                : '제목이나 감독 이름을 다시 확인해 보세요.'}
+              role="status"
+              title={viewModel.activeWorksEmptyMessage}
+              variant="archive"
+            />
           ) : (
             <ul className="work-list">
               {shownActiveWorks.map((work, index) => (
@@ -146,9 +157,13 @@ export function ListView({ store }: ListViewProps) {
         </section>
 
         <section aria-labelledby="constellation-list-heading">
-          <h3 id="constellation-list-heading">활성 별자리</h3>
+          <h3 id="constellation-list-heading">이어 둔 별자리</h3>
           {viewModel.activeConstellations.length === 0 ? (
-            <EmptyState title="활성 별자리가 없습니다" variant="constellation" />
+            <EmptyState
+              hint="별 두 개를 고르면 사이에 선이 그어져요."
+              title="아직 이어 둔 별자리가 없어요"
+              variant="constellation"
+            />
           ) : (
             <ul className="constellation-list">
               {viewModel.activeConstellations.map((constellation, index) => (
@@ -176,15 +191,20 @@ export function ListView({ store }: ListViewProps) {
         <section aria-labelledby="archive-list-heading">
           <h3 id="archive-list-heading">블랙홀 보관함</h3>
           {viewModel.archiveEmptyMessage !== null ? (
-            <EmptyState role="status" title={viewModel.archiveEmptyMessage} variant="blackhole" />
+            <EmptyState
+              hint="마음에 남지 않은 작품은 여기로 보낼 수 있어요."
+              role="status"
+              title={viewModel.archiveEmptyMessage}
+              variant="blackhole"
+            />
           ) : (
             <ul className="compact-archive-list">
               {shownArchivedWorks.map((work, index) => (
                 <li className="stagger-in" key={work.id} style={{ '--stagger-i': Math.min(index, 12) } as CSSProperties}>
                   <strong>{work.title}</strong>
                   <span>{work.director}</span>
-                  <p>{work.review || '감상평 없음'}</p>
-                  <time dateTime={work.discardedAt}>{work.discardedAt}</time>
+                  <p>{work.review || '남긴 말 없음'}</p>
+                  <time dateTime={work.discardedAt}>{formatStoredDay(work.discardedAt)}</time>
                 </li>
               ))}
             </ul>

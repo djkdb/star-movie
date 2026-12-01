@@ -82,7 +82,7 @@ describe('ConstellationControls', () => {
     const { unmount } = render(<ConstellationControls store={eligibleStore} />);
 
     await user.click(screen.getByRole('button', { name: '장르로 자동 별자리 만들기' }));
-    expect(screen.getByRole('status')).toHaveTextContent('1개의 장르 별자리');
+    expect(screen.getByRole('status')).toHaveTextContent('장르 별자리 1개를 이었어요');
     expect(eligibleStore.getState().persisted.constellations).toHaveLength(1);
     expect(eligibleStore.getState().persisted.constellations[0]!.starIds).toEqual([
       firstId,
@@ -93,7 +93,7 @@ describe('ConstellationControls', () => {
     const emptyStore = createHarness();
     render(<ConstellationControls store={emptyStore} />);
     await user.click(screen.getByRole('button', { name: '장르로 자동 별자리 만들기' }));
-    expect(screen.getByRole('status')).toHaveTextContent('자동 생성할 장르가 없습니다');
+    expect(screen.getByRole('status')).toHaveTextContent('별자리로 묶을 장르가 아직 없어요');
     expect(emptyStore.getState().persisted.constellations).toEqual([]);
   });
 });

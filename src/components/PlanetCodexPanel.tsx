@@ -71,7 +71,7 @@ export function PlanetCodexPanel({ store }: PlanetCodexPanelProps) {
       collected: viewModel.collected,
       total: viewModel.total,
     });
-    if (!ok) setError('우주 이미지를 저장하지 못했습니다. 3D 화면이 켜져 있는지 확인해 주세요.');
+    if (!ok) setError('우주 이미지를 저장하지 못했어요. 3D 화면이 켜져 있는지 확인해 주세요.');
     setExporting(false);
   };
 
@@ -124,7 +124,7 @@ export function PlanetCodexPanel({ store }: PlanetCodexPanelProps) {
           onClick={pull}
           type="button"
         >
-          {viewModel.tickets < 1 ? '티켓이 없습니다' : '행성 뽑기'}
+          {viewModel.tickets < 1 ? '티켓이 없어요' : '행성 뽑기'}
         </button>
         {error !== null && (
           <p className="planet-gacha-error" role="alert">
