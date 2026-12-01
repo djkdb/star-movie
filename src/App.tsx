@@ -23,6 +23,7 @@ import { WatchlistPanel } from './components/WatchlistPanel';
 import { TmdbAttribution } from './components/TmdbAttribution';
 import { ToastRegion } from './components/ToastRegion';
 import { WorkCard } from './components/WorkCard';
+import { quotedTitle } from './domain/korean';
 import { selectMonthAgoMemories, todayLocalDate } from './domain/memoryLane';
 import {
   getBootstrappedPersistedState,
@@ -148,7 +149,7 @@ export function App({ store }: AppProps) {
       '한 달 전 오늘',
       others > 0
         ? `『${first.title}』 외 ${others}편을 본 지 한 달이 됐어요. 별은 여전히 빛나고 있어요.`
-        : `『${first.title}』을(를) 본 지 한 달이 됐어요. 별은 여전히 빛나고 있어요.`,
+        : `${quotedTitle(first.title, '을를')} 본 지 한 달이 됐어요. 별은 여전히 빛나고 있어요.`,
     );
     try {
       window.localStorage.setItem(memoryKey, today);

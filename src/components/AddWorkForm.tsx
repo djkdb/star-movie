@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import { useStore } from 'zustand';
 
+import { quotedTitle } from '../domain/korean';
 import { todayLocalDate } from '../domain/memoryLane';
 import { EMOTION_TAGS, GENRES, type Rating } from '../domain/models';
 import { RATING_GLOW_COLORS } from '../domain/ratingGlow';
@@ -278,14 +279,14 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
 
     if (wasEmptySky) {
       store.getState().commands.pushGentleToast(
-        '첫 별이 떠올랐습니다',
-        '당신의 우주가 시작됐어요. 이야기가 쌓일수록 하늘이 넓어집니다.',
+        '첫 별이 떠올랐어요',
+        '당신의 우주가 시작됐어요. 이야기가 쌓일수록 하늘이 넓어져요.',
       );
     } else {
       // Every star birth deserves a nod, not just the first.
       store.getState().commands.pushGentleToast(
         '별이 하나 늘었어요',
-        `『${draft.title.trim()}』이(가) 하늘에 자리를 잡았습니다.`,
+        `${quotedTitle(draft.title.trim(), '이가')} 하늘에 자리를 잡았어요.`,
       );
     }
     setSheenActive(true);
