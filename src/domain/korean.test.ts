@@ -11,12 +11,33 @@ describe('Korean particle agreement', () => {
     expect(josa('컨택트', '은는')).toBe('컨택트는');
   });
 
-  it('reads a Latin title by the Korean names of its letters', () => {
-    // Her ends in 아르, Up in 피 — the letter name decides, not the letter.
-    expect(josa('Her', '이가')).toBe('Her이');
-    expect(josa('Up', '이가')).toBe('Up가');
-    expect(josa('Saw', '을를')).toBe('Saw를');
-    expect(josa('Cars', '을를')).toBe('Cars을');
+  it.each([
+    // 허, 카스, 쏘, 인터스텔라 — nothing closes these.
+    ['Her', 'Her가'], ['Cars', 'Cars가'], ['Saw', 'Saw가'], ['Interstellar', 'Interstellar가'],
+    ['The Matrix', 'The Matrix가'], ['Frozen II', 'Frozen II가'],
+    // 업, 블랙, 플래닛, 에일리언, 소울, 킹콩
+    ['Up', 'Up이'], ['Black', 'Black이'], ['Planet', 'Planet이'], ['Alien', 'Alien이'],
+    ['Soul', 'Soul이'], ['King Kong', 'King Kong이'],
+    // A silent e hides the consonant: 홈, 웨일, 리틀.
+    ['Home', 'Home이'], ['The Whale', 'The Whale이'], ['Little', 'Little이'],
+    // 히트, 로스트, 라이프, 미 — a stop after a long vowel or a consonant opens up.
+    ['Heat', 'Heat가'], ['Lost', 'Lost가'], ['Life', 'Life가'], ['Me', 'Me가'],
+  ])('says %s as a word, the way it is spoken in Korean', (title, expected) => {
+    expect(josa(title, '이가')).toBe(expected);
+  });
+
+  it('reads initials by their letter names, where only L, M and N close', () => {
+    expect(josa('E.T.', '이가')).toBe('E.T.가');
+    expect(josa('WALL-E', '이가')).toBe('WALL-E가');
+    expect(josa('FM', '이가')).toBe('FM이');
+    // 아르, 에스, 엑스, 제트 all end in a vowel, whatever they look like.
+    for (const letter of ['R', 'S', 'X', 'Z']) expect(endsWithConsonant(letter)).toBe(false);
+    for (const letter of ['L', 'M', 'N']) expect(endsWithConsonant(letter)).toBe(true);
+  });
+
+  it('reads a sequel numeral as its number', () => {
+    expect(josa('Rocky III', '이가')).toBe('Rocky III이');
+    expect(josa('Rocky IV', '이가')).toBe('Rocky IV가');
   });
 
   it('reads a title ending in a digit the way it is said aloud', () => {
@@ -30,7 +51,7 @@ describe('Korean particle agreement', () => {
   it('agrees with the title, not with the bracket around it', () => {
     expect(quotedTitle('기생충', '이가')).toBe('『기생충』이');
     expect(quotedTitle('라라랜드', '이가')).toBe('『라라랜드』가');
-    expect(quotedTitle('그녀 (Her)', '을를')).toBe('『그녀 (Her)』을');
+    expect(quotedTitle('그녀 (Her)', '을를')).toBe('『그녀 (Her)』를');
   });
 
   it('falls back to the vowel form when there is nothing to agree with', () => {
