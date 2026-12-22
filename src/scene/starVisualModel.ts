@@ -139,15 +139,6 @@ function hashStarId(starId: string): number {
   return hash >>> 0;
 }
 
-/** Scales a hex color's channels toward black (amount 0) or itself (amount 1). */
-function scaleHexColor(hex: string, amount: number): string {
-  const value = parseInt(hex.slice(1), 16);
-  const channels = [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff]
-    .map((channel) => Math.round(Math.min(255, channel * amount)))
-    .map((channel) => channel.toString(16).padStart(2, '0'));
-  return `#${channels.join('')}`;
-}
-
 /**
  * Deterministic per-star look: hue, halo, and spike shape all derive from the
  * stable star UUID, so a work keeps its exact appearance across sessions while
@@ -189,20 +180,6 @@ export function getStarAppearance(
     spikeRotation: (((hash >>> 16) & 0xff) / 255) * Math.PI,
     spikeScale: 2.6 + visual.bloom * 3.2,
   };
-}
-
-/**
- * Display color for the instanced renderer: the per-star tint dimmed by rating
- * so low-rated stars fade toward the background while 5-star works blaze.
- */
-export function getStarDisplayColor(
-  starId: string,
-  rating: Rating,
-  genre?: Genre,
-  rewatchCount = 0,
-): string {
-  const appearance = getStarAppearance(starId, rating, genre, rewatchCount);
-  return scaleHexColor(appearance.color, 0.5 + appearance.bloom * 0.55);
 }
 
 function assertDriftInputs(

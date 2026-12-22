@@ -1,8 +1,7 @@
-import type { InstancedMesh, Object3D, Color } from 'three';
+import type { InstancedMesh, Object3D } from 'three';
 
 import type { Rating, Star } from '../domain/models';
 import {
-  getStarDisplayColor,
   sampleStarRenderTransform,
   type StarRenderTransform,
 } from './starVisualModel';
@@ -100,6 +99,8 @@ export function updateInstancedStarMatrices(
   hoveredStarId: string | null,
   temporaryObject: Object3D,
   reducedMotion: boolean,
+  /** Extra per-star scale; 0 takes a star out of both the sky and picking. */
+  scaleOf?: (star: Star) => number,
 ): void {
   bucket.stars.forEach((star, instanceId) => {
     const transform = sampleStarInstanceTransform(
@@ -115,30 +116,12 @@ export function updateInstancedStarMatrices(
       transform.position.z,
     );
     temporaryObject.rotation.set(0, transform.rotationY, 0);
-    temporaryObject.scale.setScalar(transform.scale);
+    temporaryObject.scale.setScalar(transform.scale * (scaleOf?.(star) ?? 1));
     temporaryObject.updateMatrix();
     mesh.setMatrixAt(instanceId, temporaryObject.matrix);
   });
   mesh.instanceMatrix.needsUpdate = true;
-}
-
-/**
- * Writes per-star tints in instanceId order so color and raycast mappings stay
- * aligned. Each instance receives its identity-derived display color rather
- * than one shared bucket color; `scratchColor` is reused to avoid allocations.
- */
-export function updateInstancedStarColors(
-  mesh: InstancedMesh,
-  bucket: InstancedStarBucket,
-  scratchColor: Color,
-  /** Per-star brightness multiplier (1 = full). Drives the genre spotlight. */
-  brightnessOf?: (star: Star) => number,
-): void {
-  bucket.stars.forEach((star, instanceId) => {
-    scratchColor.set(getStarDisplayColor(star.id, star.rating, star.genre, star.rewatchCount ?? 0));
-    const brightness = brightnessOf?.(star) ?? 1;
-    if (brightness !== 1) scratchColor.multiplyScalar(brightness);
-    mesh.setColorAt(instanceId, scratchColor);
-  });
-  if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
+  // three.js caches this on the first raycast and never looks again, so stars
+  // that later drift outside it silently stop responding to the pointer.
+  mesh.boundingSphere = null;
 }

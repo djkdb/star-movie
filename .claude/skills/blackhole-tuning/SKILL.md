@@ -108,11 +108,20 @@ Save screenshots to the scratchpad dir, not the repo.
   (`FIREWORK_STAGE_DISTANCE`), enormous scale, made of many fine star-like
   sparks (sharpened fragment shader) — not fat glowing blobs. Meteor
   shimmer is deliberately calmed to avoid strobing the screen.
-- **Spiral galaxies:** `SpiralGalaxyField.tsx` — GPGPU via
-  `three/examples/jsm/misc/GPUComputationRenderer.js`, parameterized
-  `origin/tilt/scale`, quality-gated.
-- **Background scatter:** `backgroundModel.ts` scatters nebula/galaxies on
-  the full 360° sphere (`randomDirection`), never a flat band.
+- **Sky:** `SkyDome.tsx` + `skyShaders.ts` — Milky Way, dust and nebulae baked
+  once into a cube map (a face per frame), then one texture fetch per pixel. The
+  black hole samples the same map along the bent ray (`LENSED_SKY`).
+- **Spiral galaxies:** `GalaxyDisc.tsx` — one shaded disc plus a bulge billboard;
+  used for the three backdrop galaxies and the hundred-film reward.
+- **Suns:** `StarBodies.tsx` + `starShaders.ts` — surface and corona, two
+  instanced draws for any archive size, including the birth sequence.
+- **Planets:** `PlanetBody.tsx` + `planetShaders.ts`; what each species is made
+  of lives in `planetRecipes.ts`. The codex shoots its portraits with these too.
+- **Draw order:** backdrop −20 → black hole −10 → everything else 0. Without it
+  background stars shine through the shadow, because layers centred on the
+  viewer sort as nearest.
+- **Background scatter:** `backgroundModel.ts` scatters stars on the full 360°
+  sphere (`randomDirection`), plus a denser band along `BAND_NORMAL`.
 
 ## Workflow checklist
 

@@ -215,13 +215,19 @@ const FIREWORK_TRAIL_FRAGMENT_SHADER = `
   }
 `;
 
+/** Inner edge of the shockwave band as a fraction of its radius. */
+const FIREWORK_RING_INNER = 0.72;
+
 /** Expanding shockwave ring that races out past the figure as it opens. */
 const FIREWORK_RING_VERTEX_SHADER = `
   uniform float uTime;
   uniform float uRadius;
   varying float vProgress;
+  varying float vAcross;
 
   void main() {
+    // 0 at the inner edge of the band, 1 at the front of the wave.
+    vAcross = (length(position.xy) - ${FIREWORK_RING_INNER.toFixed(2)}) / ${(1 - FIREWORK_RING_INNER).toFixed(2)};
     float p = clamp(uTime / 1.1, 0.0, 1.0);
     float eased = 1.0 - pow(1.0 - p, 3.0);
     vProgress = p;
@@ -235,9 +241,14 @@ const FIREWORK_RING_FRAGMENT_SHADER = `
   precision highp float;
   uniform vec3 uTint;
   varying float vProgress;
+  varying float vAcross;
 
   void main() {
-    float alpha = (1.0 - vProgress) * 0.5;
+    // A thin lit front trailing light behind it, where a flat band of one
+    // brightness looked like a hoop someone had drawn on the sky.
+    float front = pow(vAcross, 9.0) * smoothstep(1.0, 0.93, vAcross);
+    float wake = pow(vAcross, 2.5) * 0.16 * smoothstep(1.0, 0.9, vAcross);
+    float alpha = (1.0 - vProgress) * (front + wake) * 0.8;
     if (alpha <= 0.004) discard;
     gl_FragColor = vec4(mix(vec3(1.0), uTint, vProgress) * 1.2, alpha);
   }
@@ -585,7 +596,7 @@ export function FireworksVisual({ controller, effect }: FireworksVisualProps) {
   }, [camera, effect.stageOffset, isArchiveShow]);
 
   const { sparks, trails } = useMemo(() => buildFireworkGeometries(effect), [effect]);
-  const ringGeometry = useMemo(() => new RingGeometry(0.96, 1, 96), []);
+  const ringGeometry = useMemo(() => new RingGeometry(FIREWORK_RING_INNER, 1, 128, 1), []);
   const sparkMaterial = useMemo(
     () =>
       new ShaderMaterial({

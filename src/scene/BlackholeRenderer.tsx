@@ -24,6 +24,7 @@ import {
   isValidBlackholeDragPayload,
 } from './blackholeModel';
 import { GENRE_FIREWORK_COLORS } from './particleManagerModel';
+import { SKY_LOOKUP_GLSL } from './skyShaders';
 import { getStarHaloTexture } from './starSpriteTextures';
 import { useVisibleElapsedSeconds } from './VisibilityClock';
 
@@ -100,6 +101,24 @@ export const BLACKHOLE_RAYMARCH_FRAGMENT_SHADER = `
     return mix(c, deep, smoothstep(0.5, 0.95, x));
   }
 
+  #ifdef LENSED_SKY
+  ${SKY_LOOKUP_GLSL}
+  // The real background stars are points and cannot be bent, so the few seen
+  // through the lens are drawn here instead, in the direction light came from.
+  vec3 starsAt(vec3 d){
+    vec3 a = abs(d);
+    vec2 face = a.x > a.y && a.x > a.z ? d.yz / a.x : (a.y > a.z ? d.xz / a.y : d.xy / a.z);
+    vec2 q = face * 46.0;
+    vec2 cell = floor(q);
+    float pick = hash(cell + 3.1);
+    vec2 at = vec2(hash(cell + 7.3), hash(cell + 1.9)) * 0.6 + 0.2;
+    float d2 = length(fract(q) - at);
+    float glow = smoothstep(0.17, 0.0, d2);
+    vec3 tint = mix(vec3(1.0, 0.86, 0.7), vec3(0.72, 0.82, 1.0), hash(cell + 5.5));
+    return tint * glow * glow * step(0.7, pick) * (0.25 + 1.0 * hash(cell + 9.9));
+  }
+  #endif
+
   // Express a point in the disk's frame: x/z span the disk plane, y is the
   // distance along its normal.
   vec3 toDisk(vec3 p){
@@ -134,10 +153,11 @@ export const BLACKHOLE_RAYMARCH_FRAGMENT_SHADER = `
     float alpha = 0.0;
     float captured = 0.0;
     float hits = 0.0;
-    vec3 prev = posv;
+    vec3 tPos = toDisk(posv);
 
     for (int i = 0; i < 240; i++){
-      if (i >= uSteps) break;
+      // Once the disk is opaque nothing behind it can show.
+      if (i >= uSteps || alpha > 0.995) break;
       float r = length(posv);
       if (r < RS){ captured = 1.0; break; }
       if (r > RINF + STEP) break;
@@ -148,20 +168,22 @@ export const BLACKHOLE_RAYMARCH_FRAGMENT_SHADER = `
       // the ring instead of leaving a dark gap.
       float bend = (RS * RS) / (r * r) * (1.0 + 1.15 * RS / r) * STEP * LENS;
       rd = normalize(rd + toC * bend);
-      prev = posv;
       posv += rd * STEP;
 
-      vec3 tPrev = toDisk(prev);
-      vec3 tPos = toDisk(posv);
+      vec3 tPrev = tPos;
+      tPos = toDisk(posv);
 
       // Volumetric glowing gas around the disk plane: thin hot slab flaring
       // outward, integrated every step so the disk reads as thick fire, and
       // edge-on paths glow the brightest like the reference.
       {
         float hr2 = length(tPos.xz);
-        if (hr2 > DIN * 0.92 && hr2 < DOUT && alpha < 0.995){
-          float nR2 = clamp((hr2 - DIN) / (DOUT - DIN), 0.0, 1.0);
-          float thick = (0.11 + 0.62 * nR2) * sc;
+        float nR2 = clamp((hr2 - DIN) / (DOUT - DIN), 0.0, 1.0);
+        float thick = (0.11 + 0.62 * nR2) * sc;
+        // Most steps are nowhere near the slab, and its falloff is the costly
+        // part of the march; 2.6 thicknesses out it is already below one part
+        // in eight hundred.
+        if (hr2 > DIN * 0.92 && hr2 < DOUT && abs(tPos.y) < thick * 2.6){
           float dens = exp(-pow(tPos.y / thick, 2.0));
           float prof = (1.0 - smoothstep(0.5, 1.0, nR2)) * smoothstep(0.0, 0.05, nR2);
           float em = dens * prof * (2.4 - 1.5 * nR2) * 0.055 * (STEP / sc);
@@ -173,7 +195,7 @@ export const BLACKHOLE_RAYMARCH_FRAGMENT_SHADER = `
         }
       }
 
-      if (tPrev.y * tPos.y < 0.0 && alpha < 0.995 && hits < 3.0){
+      if (tPrev.y * tPos.y < 0.0 && hits < 3.0){
         float t = -tPrev.y / (tPos.y - tPrev.y);
         vec3 hit = mix(tPrev, tPos, t);
         float hr = length(hit.xz);
@@ -210,6 +232,8 @@ export const BLACKHOLE_RAYMARCH_FRAGMENT_SHADER = `
     // Soft warm halo just outside the ring so the structure blooms.
     float halo = exp(-pow(max(bImpact - RINGB, 0.0) / (3.2 * sc), 1.5));
     halo *= smoothstep(RINGB - 0.5 * sc, RINGB + 0.6 * sc, bImpact);
+    // Nothing glows in front of the horizon; without this the shadow greys.
+    halo *= 1.0 - captured;
     col += vec3(1.0, 0.6, 0.22) * halo * 0.07;
     alpha = max(alpha, halo * 0.12);
 
@@ -222,8 +246,22 @@ export const BLACKHOLE_RAYMARCH_FRAGMENT_SHADER = `
     vec3 hueKept = col * ((1.0 - exp(-lum * 1.5 * uGain)) / lum);
     vec3 clipped = vec3(1.0) - exp(-col * 1.5 * uGain);
     vec3 mapped = mix(hueKept, clipped, 0.18);
+    vec3 shown = pow(mapped, vec3(1.0 / 1.75));
+    #ifdef LENSED_SKY
+    // Light that got past carries the sky from where it was really headed, so
+    // the Milky Way and its stars smear into arcs around the shadow. It stands
+    // in for the straight-through sky behind it as the bending takes hold.
+    if (captured < 0.5) {
+      float swing = length(rd - rd0);
+      float strong = smoothstep(0.02, 0.11, swing) * uSkyFade;
+      vec3 bent = skyAt(rd) + starsAt(rd) * smoothstep(0.03, 0.12, swing);
+      float cover = 1.0 - (1.0 - outA) * (1.0 - strong);
+      shown = (shown * outA + bent * (1.0 - outA) * strong) / max(cover, 0.001);
+      outA = cover;
+    }
+    #endif
     if (outA <= 0.003) discard;
-    gl_FragColor = vec4(pow(mapped, vec3(1.0 / 1.75)), outA);
+    gl_FragColor = vec4(shown, outA);
   }
 `;
 

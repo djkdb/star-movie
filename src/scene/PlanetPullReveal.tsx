@@ -1,13 +1,13 @@
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AdditiveBlending,
-  BackSide,
   BufferGeometry,
   Color,
   DoubleSide,
   Float32BufferAttribute,
+  Vector3,
   type Group,
   type Mesh,
   type Points,
@@ -20,12 +20,16 @@ import {
   RARITY_LABELS,
   type PlanetSpecies,
 } from '../domain/planetCatalog';
-import { getPlanetSurfaceTexture } from './planetSurfaceTextures';
+import { PLANET_SUN_DIRECTION, PlanetBody } from './PlanetBody';
+import { NOISE_GLSL } from './noiseGlsl';
 import { getStarHaloTexture } from './starSpriteTextures';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { flashEnvelope, getPullRevealParams } from './pullRevealModel';
 
 const NO_RAYCAST = () => null;
+/** The caption owns the lower third, so the world rises above centre. */
+const REVEAL_LIFT = 0.95;
+const SUN_BEHIND = new Vector3(0.62, 0.5, -0.78);
 
 const RAYS_FRAGMENT = `
   precision highp float;
@@ -34,14 +38,21 @@ const RAYS_FRAGMENT = `
   uniform vec3 uColor;
   uniform float uOpacity;
   varying vec2 vUv;
+  ${NOISE_GLSL}
   void main() {
     vec2 p = (vUv - 0.5) * 2.0;
-    float ang = atan(p.y, p.x);
     float r = length(p);
-    float ray = pow(abs(sin(ang * uCount * 0.5 + uTime * 0.4)), 14.0);
-    float radial = smoothstep(1.25, 0.12, r) * smoothstep(0.04, 0.3, r);
-    float a = ray * radial * uOpacity;
-    gl_FragColor = vec4(uColor * (0.6 + a * 2.2), a);
+    vec2 dir = p / max(r, 0.001);
+    // Shafts of uneven width that drift past one another, not spokes.
+    float broad = gnoise(vec3(dir * (0.8 + uCount * 0.07), uTime * 0.11));
+    float fine = gnoise(vec3(dir * (2.4 + uCount * 0.22), uTime * 0.19 + 7.0));
+    float ray = smoothstep(-0.12, 0.75, broad * 0.8 + fine * 0.62);
+    float a = ray * exp(-r * 2.5) * smoothstep(1.0, 0.45, r) * uOpacity;
+    // Dim light turns amber before it goes dark; plain scaling turned it olive.
+    vec3 tint = uColor * mix(vec3(0.95, 0.62, 0.42), vec3(1.12), clamp(a * 2.0, 0.0, 1.0));
+    tint = mix(uColor * dot(tint, vec3(0.333)) / max(dot(uColor, vec3(0.333)), 0.001), tint, step(uColor.b, uColor.r));
+    vec3 light = tint * a * 1.7 + vec3(1.0) * a * a * 0.5;
+    gl_FragColor = vec4(light, max(light.r, max(light.g, light.b)));
   }
 `;
 
@@ -63,15 +74,18 @@ function RevealVisual({ species, rarity, reducedMotion }: RevealVisualProps) {
   const params = useMemo(() => getPullRevealParams(rarity), [rarity]);
   const elapsedRef = useRef(0);
   const planetGroupRef = useRef<Group>(null);
-  const planetSpinRef = useRef<Mesh>(null);
   const flashRef = useRef<Mesh>(null);
   const raysRef = useRef<Mesh>(null);
   const shockRef = useRef<Mesh>(null);
   const particlesRef = useRef<Points>(null);
 
-  const texture = useMemo(() => getPlanetSurfaceTexture(species), [species]);
   const halo = useMemo(() => getStarHaloTexture(), []);
   const rarityColor = RARITY_COLORS[rarity];
+  const viewport = useThree((state) => state.viewport);
+  // Sized to the frame: rings may run off a phone's edges, the world may not.
+  const reach = species.ring === undefined ? 1.35 : species.ring.outerScale;
+  const restingScale = Math.min(species.ring === undefined ? 1.5 : 1.2, Math.max(0.95, (viewport.width * 0.46) / reach));
+  const sun = useMemo(() => new Vector3(), []);
 
   // Particle burst geometry: unit directions scaled outward over time.
   const particleGeometry = useMemo(() => {
@@ -115,11 +129,20 @@ function RevealVisual({ species, rarity, reducedMotion }: RevealVisualProps) {
     );
     const scale = reducedMotion ? 1 : 1 - Math.pow(1 - emerge, 3);
     if (planetGroupRef.current !== null) {
-      planetGroupRef.current.scale.setScalar(Math.max(0.001, scale) * 1.7);
+      planetGroupRef.current.scale.setScalar(
+        Math.max(0.001, 0.35 + 0.65 * scale) * restingScale * (emerge > 0 || reducedMotion ? 1 : 0.001),
+      );
     }
-    if (planetSpinRef.current !== null) {
-      planetSpinRef.current.rotation.y = elapsedRef.current * 0.5;
-    }
+
+    // First light: the sun starts behind the world, so it arrives as a dark
+    // shape with a burning edge, then day sweeps across it.
+    const dawn = reducedMotion
+      ? 1
+      : Math.min(1, Math.max(0, (elapsedRef.current / params.durationSeconds - params.emergeFraction) / 1.05));
+    sun
+      .copy(SUN_BEHIND)
+      .lerp(PLANET_SUN_DIRECTION, dawn * dawn * (3 - 2 * dawn))
+      .normalize();
 
     // Flash: white spike near the emerge point.
     const flash = flashEnvelope(params, p);
@@ -157,10 +180,7 @@ function RevealVisual({ species, rarity, reducedMotion }: RevealVisualProps) {
   });
 
   return (
-    <group>
-      <ambientLight intensity={0.6} />
-      <directionalLight color="#fff4e6" intensity={1.4} position={[6, 5, 8]} />
-
+    <group position={[0, REVEAL_LIFT, 0]}>
       {/* Full-screen flash quad near the camera. */}
       <mesh position={[0, 0, 6]} raycast={NO_RAYCAST} ref={flashRef}>
         <planeGeometry args={[40, 40]} />
@@ -176,9 +196,10 @@ function RevealVisual({ species, rarity, reducedMotion }: RevealVisualProps) {
 
       {/* Radial light rays behind the planet. */}
       <mesh position={[0, 0, -1.5]} raycast={NO_RAYCAST} ref={raysRef}>
-        <planeGeometry args={[16, 16]} />
+        <planeGeometry args={[18, 18]} />
         <shaderMaterial
           transparent
+          premultipliedAlpha
           depthWrite={false}
           blending={AdditiveBlending}
           fragmentShader={RAYS_FRAGMENT}
@@ -223,43 +244,7 @@ function RevealVisual({ species, rarity, reducedMotion }: RevealVisualProps) {
 
       {/* The revealed planet. */}
       <group ref={planetGroupRef} scale={0.001}>
-        <mesh ref={planetSpinRef}>
-          <sphereGeometry args={[1, 48, 32]} />
-          <meshStandardMaterial
-            map={texture}
-            emissive={species.emissiveColor}
-            emissiveIntensity={Math.max(0.35, species.emissiveIntensity)}
-            metalness={0.12}
-            roughness={0.8}
-          />
-        </mesh>
-        {species.ring !== undefined && (
-          <mesh raycast={NO_RAYCAST} rotation={[Math.PI / 2.3, 0.3, 0]}>
-            <ringGeometry args={[species.ring.innerScale, species.ring.outerScale, 80]} />
-            <meshBasicMaterial
-              color={species.ring.color}
-              transparent
-              opacity={0.6}
-              side={DoubleSide}
-              depthWrite={false}
-              toneMapped={false}
-            />
-          </mesh>
-        )}
-        {species.atmosphere !== undefined && (
-          <mesh raycast={NO_RAYCAST} scale={[1.2, 1.2, 1.2]}>
-            <sphereGeometry args={[1, 32, 22]} />
-            <meshBasicMaterial
-              color={species.atmosphere}
-              transparent
-              opacity={0.25}
-              side={BackSide}
-              blending={AdditiveBlending}
-              depthWrite={false}
-              toneMapped={false}
-            />
-          </mesh>
-        )}
+        <PlanetBody elapsed={elapsedRef} size={1} species={species} spinSpeed={0.22} sun={sun} />
       </group>
     </group>
   );

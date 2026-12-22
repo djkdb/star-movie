@@ -1,5 +1,4 @@
 import {
-  Color,
   InstancedMesh,
   Matrix4,
   MeshBasicMaterial,
@@ -18,10 +17,8 @@ import {
   INDIVIDUAL_STAR_LIMIT,
   resolveStarIdFromInstance,
   sampleStarInstanceTransform,
-  updateInstancedStarColors,
   updateInstancedStarMatrices,
 } from './starRendererModel';
-import { getStarDisplayColor } from './starVisualModel';
 
 function createStar(id: string, rating: Rating): Star {
   return {
@@ -110,17 +107,15 @@ describe('Star renderer model', () => {
     expect(star.position).toEqual({ x: 2, y: 7, z: -3 });
   });
 
-  it('R3.2-R3.10 writes aligned matrix, color, phase, and hover updates to InstancedMesh', () => {
+  it('R3.2-R3.10 writes aligned matrix, phase, and hover updates to InstancedMesh', () => {
     const stars = [createStar('instance-a', 4), createStar('instance-b', 4)];
     const bucket = createInstancedStarBuckets(stars)[0]!;
     const geometry = new SphereGeometry(1, 8, 6);
-    const material = new MeshBasicMaterial({ vertexColors: true });
+    const material = new MeshBasicMaterial();
     const mesh = new InstancedMesh(geometry, material, stars.length);
     const scratch = new Object3D();
-    const color = new Color('#ffe9b8');
 
     try {
-      updateInstancedStarColors(mesh, bucket, color);
       updateInstancedStarMatrices(mesh, bucket, 1.25, 'instance-b', scratch, false);
 
       bucket.stars.forEach((star, instanceId) => {
@@ -153,13 +148,6 @@ describe('Star renderer model', () => {
         actualMatrix.decompose(actualPosition, actualRotation, actualScale);
         expect(actualPosition.y).toBeCloseTo(expectedTransform.position.y);
         expect(actualScale.x).toBeCloseTo(star.id === 'instance-b' ? 1.5 : 1);
-
-        const actualColor = new Color();
-        mesh.getColorAt(instanceId, actualColor);
-        // Each instance carries its identity-derived tint, not a bucket color.
-        expect(`#${actualColor.getHexString()}`).toBe(
-          getStarDisplayColor(star.id, star.rating, star.genre),
-        );
       });
     } finally {
       geometry.dispose();
@@ -167,31 +155,27 @@ describe('Star renderer model', () => {
     }
   });
 
-  it('scales instance colors by the per-star brightness multiplier (genre spotlight)', () => {
-    const stars = [createStar('lit', 4), createStar('dim', 4)];
+  it('takes a filtered star out of picking and keeps up with drift', () => {
+    const stars = [createStar('shown', 4), createStar('hidden', 4)];
     const bucket = createInstancedStarBuckets(stars)[0]!;
     const geometry = new SphereGeometry(1, 8, 6);
-    const material = new MeshBasicMaterial({ vertexColors: true });
+    const material = new MeshBasicMaterial();
     const mesh = new InstancedMesh(geometry, material, stars.length);
-    const color = new Color('#ffe9b8');
 
     try {
-      updateInstancedStarColors(mesh, bucket, color, (star) =>
-        star.id === 'dim' ? 0.05 : 1,
-      );
-      const litIndex = bucket.stars.findIndex((star) => star.id === 'lit');
-      const dimIndex = bucket.stars.findIndex((star) => star.id === 'dim');
+      mesh.computeBoundingSphere();
+      updateInstancedStarMatrices(mesh, bucket, 0, null, new Object3D(), true, (star) =>
+        star.id === 'hidden' ? 0 : 2);
 
-      const lit = new Color();
-      const dim = new Color();
-      mesh.getColorAt(litIndex, lit);
-      mesh.getColorAt(dimIndex, dim);
-
-      // The lit star keeps its full tint; the dimmed star is scaled toward black.
-      expect(`#${lit.getHexString()}`).toBe(getStarDisplayColor('lit', 4, bucket.stars[litIndex]!.genre));
-      const base = new Color(getStarDisplayColor('dim', 4, bucket.stars[dimIndex]!.genre));
-      expect(dim.r).toBeCloseTo(base.r * 0.05, 4);
-      expect(dim.g).toBeCloseTo(base.g * 0.05, 4);
+      const scaleAt = (id: string) => {
+        const matrix = new Matrix4();
+        mesh.getMatrixAt(bucket.stars.findIndex((star) => star.id === id), matrix);
+        return matrix.getMaxScaleOnAxis();
+      };
+      expect(scaleAt('shown')).toBeCloseTo(2);
+      expect(scaleAt('hidden')).toBe(0);
+      // three.js would otherwise keep raycasting against where stars used to be.
+      expect(mesh.boundingSphere).toBeNull();
     } finally {
       geometry.dispose();
       material.dispose();

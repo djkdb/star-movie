@@ -1,10 +1,19 @@
-import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
-import type { Group } from 'three';
-
 import type { Galaxy, PersistedStore, Vec3 } from '../domain/models';
+import type { PlanetSpecies } from '../domain/planetCatalog';
+import { GalaxyDisc } from './GalaxyDisc';
+import { PlanetBody } from './PlanetBody';
+import { useVisibleElapsedSeconds } from './VisibilityClock';
 
-const FIFTY_REWARD_POSITION: Vec3 = { x: -24, y: 14, z: 18 };
+/** Below the black hole rather than in front of it, and inside a phone's frame. */
+const FIFTY_REWARD_POSITION: Vec3 = { x: -25, y: -21, z: -14 };
+/**
+ * Where the hundred-film galaxy is drawn. Its stored centre (z = 90) is ten
+ * units behind the opening camera, so drawing it there put the viewer inside
+ * it; the record stays as saved and only the staging moves, behind the stars.
+ */
+const HUNDRED_REWARD_POSITION: readonly [number, number, number] = [34, -40, -64];
+/** Leans back from the opening view, so the arms open instead of stacking. */
+const HUNDRED_REWARD_TILT: readonly [number, number, number] = [-1.02, 0.28, 0.3];
 
 export type MilestoneRewardViewModel =
   | {
@@ -64,84 +73,76 @@ export function selectMilestoneRewardViewModels(
   return rewards;
 }
 
-function MilestonePlanet({ reward }: { reward: Extract<MilestoneRewardViewModel, { kind: 'planet' }> }) {
-  const group = useRef<Group>(null);
-  useFrame((_, delta) => {
-    if (group.current !== null) group.current.rotation.y += delta * 0.18;
-  });
+/**
+ * The world that fifty films earn. It is not in the codex and cannot be pulled:
+ * a gilded giant with the widest rings in the sky.
+ */
+const FIFTY_REWARD_SPECIES: PlanetSpecies = {
+  id: 'milestone-fifty',
+  name: '쉰 번째 별의 행성',
+  rarity: 'legendary',
+  flavor: '',
+  geometry: 'sphere',
+  pattern: 'swirl',
+  baseColor: '#c98a2b',
+  accentColor: '#ffe3a1',
+  emissiveColor: '#92400e',
+  emissiveIntensity: 0.3,
+  ring: { color: '#fde2a0', innerScale: 1.45, outerScale: 2.5 },
+  atmosphere: '#ffd27a',
+  moons: 2,
+};
 
+function MilestonePlanet({
+  reward,
+  detailed,
+}: {
+  reward: Extract<MilestoneRewardViewModel, { kind: 'planet' }>;
+  detailed: boolean;
+}) {
+  const elapsed = useVisibleElapsedSeconds();
   return (
     <group
       name={`milestone-planet-${reward.rewardId}`}
       position={[reward.position.x, reward.position.y, reward.position.z]}
-      ref={group}
     >
-      <mesh>
-        <sphereGeometry args={[3.2, 32, 20]} />
-        <meshStandardMaterial
-          color="#fbbf24"
-          emissive="#92400e"
-          emissiveIntensity={0.65}
-          metalness={0.2}
-          roughness={0.55}
-        />
-      </mesh>
-      <mesh rotation={[Math.PI / 2.5, 0, 0]}>
-        <torusGeometry args={[4.8, 0.24, 12, 64]} />
-        <meshBasicMaterial color="#fde68a" opacity={0.8} transparent />
-      </mesh>
-      <pointLight color="#fbbf24" distance={22} intensity={1.5} />
+      <PlanetBody
+        detailed={detailed}
+        elapsed={elapsed}
+        size={4.4}
+        species={FIFTY_REWARD_SPECIES}
+        spinSpeed={0.08}
+      />
     </group>
   );
 }
 
 function MilestoneGalaxy({ reward }: { reward: Extract<MilestoneRewardViewModel, { kind: 'galaxy' }> }) {
-  const group = useRef<Group>(null);
-  useFrame((_, delta) => {
-    if (group.current !== null) group.current.rotation.z += delta * 0.08;
-  });
-
   const { galaxy } = reward;
   return (
-    <group
+    <GalaxyDisc
+      color={galaxy.primaryColor}
       name={`milestone-galaxy-${reward.rewardId}`}
-      position={[galaxy.center.x, galaxy.center.y, galaxy.center.z]}
-      ref={group}
-    >
-      <mesh scale={[1.6, 0.22, 1.6]}>
-        <sphereGeometry args={[galaxy.placementRadius, 32, 20]} />
-        <meshBasicMaterial
-          color={galaxy.primaryColor}
-          depthWrite={false}
-          opacity={0.16}
-          transparent
-          wireframe
-        />
-      </mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[galaxy.placementRadius * 0.72, 0.55, 12, 96]} />
-        <meshBasicMaterial
-          color="#c4b5fd"
-          depthWrite={false}
-          opacity={0.72}
-          transparent
-        />
-      </mesh>
-      <pointLight color={galaxy.primaryColor} distance={55} intensity={2} />
-    </group>
+      position={HUNDRED_REWARD_POSITION}
+      radius={galaxy.placementRadius * 1.9}
+      seed={0.37}
+      tilt={HUNDRED_REWARD_TILT}
+    />
   );
 }
 
 export function MilestoneRewardRenderer({
   rewards,
+  detailed = true,
 }: {
   rewards: readonly MilestoneRewardViewModel[];
+  detailed?: boolean;
 }) {
   return (
     <group name="milestone-rewards">
       {rewards.map((reward) =>
         reward.kind === 'planet' ? (
-          <MilestonePlanet key={reward.rewardId} reward={reward} />
+          <MilestonePlanet detailed={detailed} key={reward.rewardId} reward={reward} />
         ) : (
           <MilestoneGalaxy key={reward.rewardId} reward={reward} />
         ),

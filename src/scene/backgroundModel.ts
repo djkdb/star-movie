@@ -87,19 +87,7 @@ export interface NebulaConfig {
   variant: number;
 }
 
-export interface MilkyWayPatchConfig {
-  id: string;
-  position: readonly [number, number, number];
-  scale: readonly [number, number];
-  opacity: number;
-  color: string;
-  /** Billboard roll (radians) so overlapping clouds never read as one circle. */
-  rotation: number;
-  /** Which procedural cloud texture variant to draw. */
-  variant: number;
-}
-
-/** Number of distinct procedural cloud textures the scene rotates through. */
+/** Number of distinct cloud shapes a nebula config may ask for. */
 export const CLOUD_TEXTURE_VARIANTS = 4;
 
 interface DirectionLike {
@@ -168,7 +156,7 @@ function randomDirection(random: () => number): Vec3Like {
  * diagonal arc across the default camera framing, like the Milky Way in a
  * wide-field sky photograph.
  */
-const BAND_NORMAL = normalizeVector({ x: 0.92, y: 0.3, z: 0.25 });
+export const BAND_NORMAL = normalizeVector({ x: 0.92, y: 0.3, z: 0.25 });
 const BAND_U = normalizeVector(cross(BAND_NORMAL, { x: 0, y: 1, z: 0 }));
 const BAND_V = cross(BAND_NORMAL, BAND_U);
 
@@ -286,6 +274,10 @@ function interpolateNebulaColor(amount: number): string {
   return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
 }
 
+/**
+ * Nebula placement within the spec's bounds. The sky itself is baked in
+ * `SkyDome`; this remains what the visual-regression harness lays out.
+ */
 export function createNebulaConfigs(
   seed = 1,
   requestedCount?: number,
@@ -311,64 +303,6 @@ export function createNebulaConfigs(
         MIN_NEBULA_OPACITY +
         random() * (MAX_NEBULA_OPACITY - MIN_NEBULA_OPACITY),
       color: interpolateNebulaColor(random()),
-      rotation: random() * TWO_PI,
-      variant: Math.floor(random() * CLOUD_TEXTURE_VARIANTS) % CLOUD_TEXTURE_VARIANTS,
-    };
-  });
-}
-
-const MILKY_WAY_PATCH_COUNT = 96;
-
-function interpolateMilkyWayColor(amount: number): string {
-  // Desaturated warm-gray range so the diffuse glow reads as unresolved
-  // starlight rather than a colored nebula.
-  const start = [0x4c, 0x51, 0x60] as const;
-  const end = [0x8b, 0x92, 0xa4] as const;
-  const channels = start.map((channel, index) =>
-    Math.round(channel + (end[index]! - channel) * amount),
-  );
-  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
-}
-
-/** Uneven "cloud complexes" the Milky Way patches clump around. */
-const MILKY_WAY_KNOT_COUNT = 6;
-
-/**
- * Deterministic diffuse-glow patches scattered across the whole 360° sphere.
- * Rather than hugging a single great-circle band (which reads as a compass-drawn
- * ring), the patches clump around a handful of cloud complexes placed at random
- * 3D directions, spread off them, and vary widely in depth — so the nebulosity
- * fills the sky volumetrically in every direction. A quarter scatter freely.
- */
-export function createMilkyWayPatchConfigs(seed = 0x7ede4a1b): MilkyWayPatchConfig[] {
-  const random = createRandom(seed ^ 0x51ed270b);
-  const knotDirections = Array.from({ length: MILKY_WAY_KNOT_COUNT }, () =>
-    randomDirection(random),
-  );
-
-  return Array.from({ length: MILKY_WAY_PATCH_COUNT }, (_, index) => {
-    // Most patches gather into cloud complexes; the rest scatter for diffuse fill.
-    const base =
-      random() < 0.72
-        ? knotDirections[Math.floor(random() * MILKY_WAY_KNOT_COUNT)]!
-        : randomDirection(random);
-    // Spread each patch off its complex so clumps read as 3D nebulosity.
-    const spread = random() < 0.72 ? 0.38 : 0;
-    const direction = normalizeVector({
-      x: base.x + gaussian(random) * spread,
-      y: base.y + gaussian(random) * spread,
-      z: base.z + gaussian(random) * spread,
-    });
-    // Depth varies widely so the glow has volume instead of lying on one shell.
-    const radius = 560 + random() * 460;
-    const width = 150 + random() * 340;
-    return {
-      id: `milkyway-${index}`,
-      position: [direction.x * radius, direction.y * radius, direction.z * radius],
-      // Elongated, varied aspect so each tuft is a wisp rather than a disc.
-      scale: [width, width * (0.3 + random() * 0.35)],
-      opacity: 0.035 + random() * 0.06,
-      color: interpolateMilkyWayColor(random()),
       rotation: random() * TWO_PI,
       variant: Math.floor(random() * CLOUD_TEXTURE_VARIANTS) % CLOUD_TEXTURE_VARIANTS,
     };

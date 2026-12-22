@@ -6,12 +6,8 @@ import {
   AdditiveBlending,
   BufferGeometry,
   type Group,
-  DataTexture,
   Float32BufferAttribute,
-  LinearFilter,
-  RGBAFormat,
   ShaderMaterial,
-  UnsignedByteType,
   Vector2,
   Vector3,
 } from 'three';
@@ -38,10 +34,7 @@ import type { ArchiveStoreApi } from '../store/archiveStore';
 import {
   BACKGROUND_LAYER_DEFINITIONS,
   calculateParallaxOffset,
-  CLOUD_TEXTURE_VARIANTS,
   createBackgroundStars,
-  createMilkyWayPatchConfigs,
-  createNebulaConfigs,
   SPACE_BACKGROUND_COLOR,
   SPACE_CAMERA_FOV,
   SPACE_CAMERA_HOME_POSE,
@@ -73,12 +66,10 @@ import {
 } from './performanceBenchmark';
 import { SmoothWheelZoom } from './SmoothWheelZoom';
 import { BackgroundBlackhole } from './BackgroundBlackhole';
-import { SpiralGalaxyField } from './SpiralGalaxyField';
+import { GalaxyDisc } from './GalaxyDisc';
+import { createSkyUniforms, SkyDome } from './SkyDome';
 import { sceneResourceRegistry } from './threeResourceRegistry';
-import {
-  createSelectiveBloomViewModel,
-  SelectiveBloomPass,
-} from './selectiveBloom';
+import { SelectiveBloomPass } from './selectiveBloom';
 import { StarRenderer } from './StarRenderer';
 import { WatchlistNebulaRenderer } from './WatchlistNebulaRenderer';
 import { VisibilityClock, useVisibleElapsedSeconds } from './VisibilityClock';
@@ -125,19 +116,26 @@ const BACKGROUND_FRAGMENT_SHADER = `
 `;
 
 /**
- * Three small spiral galaxies scattered across the deep background, kept far
- * from the grand background black hole and from one another so the sky reads as
- * a wide, populated cosmos. Each is a third of the original galaxy's size.
+ * Backdrop draws before the black hole, which draws before everything else.
+ * Transparent objects otherwise sort by their origin, and layers centred on
+ * the viewer sort as nearest — so stars used to shine through the shadow.
  */
-const BACKGROUND_GALAXY_TEXTURE_SIZE = 96;
+const BACKDROP_RENDER_ORDER = -20;
+
+/**
+ * Three spiral galaxies far out in the backdrop, kept well away from the black
+ * hole and from one another so turning around is rewarded in every direction.
+ */
 const BACKGROUND_GALAXIES: readonly {
+  color: string;
   origin: readonly [number, number, number];
+  radius: number;
+  seed: number;
   tilt: readonly [number, number, number];
-  scale: number;
 }[] = [
-  { origin: [504, 380, 423], tilt: [1.0, 0.6, 0.2], scale: 0.27 },
-  { origin: [-547, -260, 459], tilt: [0.9, -0.4, 0.5], scale: 0.27 },
-  { origin: [539, -436, -311], tilt: [1.3, 0.2, -0.3], scale: 0.27 },
+  { color: '#7ea2ff', origin: [504, 380, 423], radius: 92, seed: 0.13, tilt: [1.0, 0.6, 0.2] },
+  { color: '#b48cff', origin: [-547, -260, 459], radius: 78, seed: 0.71, tilt: [0.9, -0.4, 0.5] },
+  { color: '#6fd3e8', origin: [539, -436, -311], radius: 86, seed: 0.44, tilt: [0.7, 0.9, -0.3] },
 ];
 
 export interface SceneArchiveContent {
@@ -364,188 +362,8 @@ function BackgroundLayer({ definition }: { definition: BackgroundLayerDefinition
       material={material}
       frustumCulled={false}
       name={`background-${definition.kind}`}
+      renderOrder={BACKDROP_RENDER_ORDER}
     />
-  );
-}
-
-/** Deterministic 2D value-noise lattice hash in [0, 1). */
-function cloudHash(ix: number, iy: number, seed: number): number {
-  let h = (ix * 374761393 + iy * 668265263 + seed * 2246822519) | 0;
-  h = (h ^ (h >>> 13)) * 1274126177;
-  h = h ^ (h >>> 16);
-  return (h >>> 0) / 0x1_0000_0000;
-}
-
-/** Smooth (bilinear + fade) value noise sampled on the lattice. */
-function valueNoise(x: number, y: number, seed: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const a = cloudHash(ix, iy, seed);
-  const b = cloudHash(ix + 1, iy, seed);
-  const c = cloudHash(ix, iy + 1, seed);
-  const d = cloudHash(ix + 1, iy + 1, seed);
-  return (
-    a * (1 - ux) * (1 - uy) +
-    b * ux * (1 - uy) +
-    c * (1 - ux) * uy +
-    d * ux * uy
-  );
-}
-
-/** Fractal Brownian motion: layered noise octaves for wispy detail. */
-function cloudFbm(x: number, y: number, seed: number): number {
-  let value = 0;
-  let amplitude = 0.5;
-  let frequency = 1;
-  for (let octave = 0; octave < 5; octave += 1) {
-    value += amplitude * valueNoise(x * frequency, y * frequency, seed + octave * 1013);
-    frequency *= 2.03;
-    amplitude *= 0.5;
-  }
-  return value;
-}
-
-/**
- * Ridged fbm: each octave is folded (1 - |2n - 1|) and squared so the noise
- * grows sharp bright crests instead of soft rolling hills. Layered over the
- * smooth density this carves the fine, thread-like filaments real emission
- * nebulae show, giving the cloud interior structure at a second scale.
- */
-function cloudRidged(x: number, y: number, seed: number): number {
-  let value = 0;
-  let amplitude = 0.5;
-  let frequency = 1;
-  for (let octave = 0; octave < 4; octave += 1) {
-    const n = valueNoise(x * frequency, y * frequency, seed + octave * 1013);
-    const ridge = 1 - Math.abs(2 * n - 1);
-    value += amplitude * ridge * ridge;
-    frequency *= 2.17;
-    amplitude *= 0.5;
-  }
-  return value;
-}
-
-/**
- * A wispy fractal cloud rather than a smooth disc: fbm density carved by a soft
- * elliptical vignette, with domain warping so the silhouette is torn and
- * irregular. Ridged filaments add fine thread structure at a second scale, and
- * the interior is tinted with volume — dense cores glow warm and bright while
- * thin outer wisps cool toward blue — so each billboard reads as a
- * three-dimensional cloud lit from within rather than one flat drifting circle.
- */
-function createCloudTexture(seed: number, size = 192): DataTexture {
-  const data = new Uint8Array(size * size * 4);
-  const scale = 3.2;
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const nx = (x + 0.5) / size - 0.5;
-      const ny = (y + 0.5) / size - 0.5;
-      // Domain warp pushes the vignette edge in and out for a torn rim.
-      const warp = cloudFbm(nx * scale + 5.1, ny * scale + 2.7, seed ^ 0x9e37) - 0.5;
-      const distance = Math.hypot(nx, ny) * 2 + warp * 0.55;
-      const vignette = Math.max(0, 1 - distance);
-      const density = cloudFbm(nx * scale + 1.3, ny * scale - 4.2, seed);
-      // Sharp threads woven through the soft density for two-scale structure.
-      const filament = cloudRidged(nx * scale * 1.7 + 9.0, ny * scale * 1.7 - 3.0, seed ^ 0x5bd1);
-      const structure = density * (0.68 + 0.5 * filament);
-      // Multiply so the cloud only exists where both the vignette and the fbm
-      // are strong; the power sharpens filaments into wisps.
-      const alpha = vignette ** 1.4 * structure ** 1.7 * 3.6;
-      // Warmth peaks in the dense, well-lit core and falls off to cool edges,
-      // baking a temperature gradient into the cloud so its tint has depth.
-      const warm = Math.min(1, vignette ** 2.2 * density * 1.7);
-      const index = (y * size + x) * 4;
-      data[index] = 255;
-      data[index + 1] = Math.round(230 + warm * 25);
-      data[index + 2] = Math.round(255 - warm * 58);
-      data[index + 3] = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
-    }
-  }
-  const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
-  texture.minFilter = LinearFilter;
-  texture.magFilter = LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-/** A memoized bank of distinct cloud textures the fields index into. */
-function useCloudTextures(): DataTexture[] {
-  const textures = useMemo(
-    () =>
-      Array.from({ length: CLOUD_TEXTURE_VARIANTS }, (_, index) =>
-        createCloudTexture(0x1234 + index * 0x9d3f),
-      ),
-    [],
-  );
-  useEffect(
-    () => () => {
-      for (const texture of textures) texture.dispose();
-    },
-    [textures],
-  );
-  return textures;
-}
-
-function NebulaField() {
-  const nebulas = useMemo(() => createNebulaConfigs(0x51a7, 2), []);
-  const textures = useCloudTextures();
-
-  return (
-    <group name="nebula-field">
-      {nebulas.map((nebula) => (
-        <sprite
-          key={nebula.id}
-          position={[nebula.position[0], nebula.position[1], nebula.position[2]]}
-          scale={[nebula.scale[0], nebula.scale[1], nebula.scale[2]]}
-        >
-          <spriteMaterial
-            blending={AdditiveBlending}
-            color={nebula.color}
-            depthWrite={false}
-            map={textures[nebula.variant % textures.length]}
-            opacity={nebula.opacity}
-            rotation={nebula.rotation}
-            transparent
-          />
-        </sprite>
-      ))}
-    </group>
-  );
-}
-
-/**
- * Diffuse unresolved-starlight ribbon along the galactic band. Together with
- * the 'band' background star layer this reads as the Milky Way rather than a
- * colored nebula.
- */
-function MilkyWayField() {
-  const patches = useMemo(() => createMilkyWayPatchConfigs(), []);
-  const textures = useCloudTextures();
-
-  return (
-    <group name="milkyway-field">
-      {patches.map((patch) => (
-        <sprite
-          key={patch.id}
-          position={[patch.position[0], patch.position[1], patch.position[2]]}
-          scale={[patch.scale[0], patch.scale[1], 1]}
-        >
-          <spriteMaterial
-            blending={AdditiveBlending}
-            color={patch.color}
-            depthWrite={false}
-            map={textures[patch.variant % textures.length]}
-            opacity={patch.opacity}
-            rotation={patch.rotation}
-            transparent
-          />
-        </sprite>
-      ))}
-    </group>
   );
 }
 
@@ -629,18 +447,11 @@ function SpaceScene({
   const capturePreFocusPose = useCallback((pose: CameraPose) => {
     store.getState().commands.capturePreFocusPose(pose);
   }, [store]);
-  const bloom = useMemo(
-    () => createSelectiveBloomViewModel(
-      viewModel.archiveContent.stars,
-      viewModel.archiveContent.constellations,
-    ),
-    [viewModel.archiveContent.constellations, viewModel.archiveContent.stars],
-  );
   const quality = getSceneQualitySettings(qualityLevel);
-  // The raymarched background black hole is the heaviest backdrop element, so it
-  // only hangs in the sky at the top two quality tiers and drops out entirely
-  // once the scene starts degrading for performance.
-  const showBackgroundBlackhole =
+  const sky = useMemo(createSkyUniforms, []);
+  // The far galaxies are decoration and the first thing to go once frames run
+  // late; the worlds stay, with less ground worked out for each of them.
+  const detailed =
     qualityLevel === 'full' || qualityLevel === 'reducedBackground';
   const backgroundLayers = useMemo(
     () => BACKGROUND_LAYER_DEFINITIONS.map((definition) => ({
@@ -669,6 +480,7 @@ function SpaceScene({
       <ambientLight intensity={0.35} />
       <PointerParallaxDriver enabled={pointerParallaxEnabled} offsetRef={pointerOffsetRef} />
       <VisibilityClock paused={reducedMotion}>
+        <SkyDome coarsePointer={coarsePointer} sky={sky} />
         <ParallaxGroup enabled={pointerParallaxEnabled} offsetRef={pointerOffsetRef}>
         {backgroundLayers.map((definition) => (
           <BackgroundLayer definition={definition} key={definition.kind} />
@@ -683,20 +495,22 @@ function SpaceScene({
           onOpenArchive={onBlackholeOpen}
           qualityLevel={qualityLevel}
           reducedMotion={reducedMotion}
+          sky={sky}
         />
-        {showBackgroundBlackhole && BACKGROUND_GALAXIES.map((galaxy, index) => (
-          <SpiralGalaxyField
+        {detailed && BACKGROUND_GALAXIES.map((galaxy, index) => (
+          <GalaxyDisc
+            color={galaxy.color}
+            gain={0.62}
             key={`bg-galaxy-${index}`}
-            origin={galaxy.origin}
-            reducedMotion={reducedMotion}
-            scale={galaxy.scale}
-            textureSize={BACKGROUND_GALAXY_TEXTURE_SIZE}
+            name={`background-galaxy-${index}`}
+            position={galaxy.origin}
+            radius={galaxy.radius}
+            renderOrder={BACKDROP_RENDER_ORDER}
+            seed={galaxy.seed}
             tilt={galaxy.tilt}
           />
         ))}
-        <MilkyWayField />
-        <NebulaField />
-        <MilestoneRewardRenderer rewards={viewModel.milestoneRewards} />
+        <MilestoneRewardRenderer detailed={detailed} rewards={viewModel.milestoneRewards} />
         <ConstellationRenderer
           constellations={viewModel.archiveContent.constellations}
           draft={constellationDraft}
@@ -707,17 +521,20 @@ function SpaceScene({
           onDragEnd={onStarDragEnd}
           onDragStart={onStarDragStart}
           onSelect={selectStar}
+          qualityLevel={qualityLevel}
           reducedMotion={reducedMotion}
           selectedGenres={selectedGenres}
           selectedStarId={selectedStarId}
           stars={viewModel.archiveContent.stars}
         />
+        {/* Mounted for an empty archive too. It used to wait for the first
+            star, so a newcomer's very first sky was the one without its glow. */}
         <SelectiveBloomPass
-          enabled={bloom.enabled}
           reducedMotion={reducedMotion}
           reducedQuality={quality.reducedBloom}
         />
         <PlanetCollectionRenderer
+          detailed={detailed}
           planets={viewModel.planets}
           reducedMotion={reducedMotion}
         />

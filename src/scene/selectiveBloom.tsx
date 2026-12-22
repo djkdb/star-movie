@@ -47,15 +47,13 @@ export function createSelectiveBloomViewModel(
  * focus blur across the dense starfield.) All of these are pure screen-space
  * passes (no depth re-render), so none reintroduce the SelectiveBloom
  * depth-blit flicker that a threshold Bloom was chosen to avoid.
- *
- * Mounted only while the Selection context contains a Star or active line.
  */
 export function SelectiveBloomPass({
-  enabled,
+  enabled = true,
   reducedQuality = false,
   reducedMotion = false,
 }: {
-  enabled: boolean;
+  enabled?: boolean;
   reducedQuality?: boolean;
   reducedMotion?: boolean;
 }) {
@@ -64,10 +62,13 @@ export function SelectiveBloomPass({
   return (
     <EffectComposer multisampling={reducedQuality ? 0 : 4}>
       <Bloom
-        intensity={0.9}
-        luminanceThreshold={0.35}
-        luminanceSmoothing={0.25}
+        intensity={0.85}
+        luminanceThreshold={0.55}
+        luminanceSmoothing={0.3}
         mipmapBlur={!reducedQuality}
+        // Tight enough that light hugs its source. Wider, it settles over the
+        // whole sky as a grey veil and the black hole's shadow stops being black.
+        radius={0.62}
       />
       {/* Cinematic grade. The vignette frames the sky; the grain is the heavier
           animated touch, so it steps aside under reduced quality or motion. */}

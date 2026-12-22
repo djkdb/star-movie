@@ -10,6 +10,7 @@ import {
   BLACKHOLE_VERTEX_SHADER,
 } from './BlackholeRenderer';
 import { isValidBlackholeDragPayload } from './blackholeModel';
+import type { SkyUniforms } from './SkyDome';
 import type { StarDragPayload } from './starVisualModel';
 import { useVisibleElapsedSeconds } from './VisibilityClock';
 
@@ -31,6 +32,10 @@ const BACKGROUND_DROP_UV_RADIUS = 0.42;
  *  just looking around the sky. */
 const BACKGROUND_OPEN_UV_RADIUS = 0.17;
 
+/** After the backdrop it hides, before everything in front of it. */
+const BLACKHOLE_RENDER_ORDER = -10;
+const LENSED_SKY = { LENSED_SKY: '1' };
+
 /** A distant backdrop needs far fewer march steps than a near hero hole. */
 const BACKGROUND_STEPS_BY_QUALITY: Readonly<Record<QualityLevel, number>> = {
   full: 100,
@@ -44,6 +49,8 @@ export interface BackgroundBlackholeProps {
   qualityLevel?: QualityLevel;
   activeDragPayload?: StarDragPayload | null;
   archivedWorks?: readonly ArchivedStar[];
+  /** The baked sky, so light can be bent around the hole. */
+  sky: SkyUniforms;
   onDropStar(payload: StarDragPayload): void;
   onOpenArchive(): void;
 }
@@ -60,6 +67,7 @@ export function BackgroundBlackhole({
   qualityLevel = 'full',
   activeDragPayload = null,
   archivedWorks = [],
+  sky,
   onDropStar,
   onOpenArchive,
 }: BackgroundBlackholeProps) {
@@ -82,8 +90,9 @@ export function BackgroundBlackhole({
       uDiskZ: { value: new Vector3(0, 0, 1) },
       // Softer exposure: the scene's grade and bloom add their own glow.
       uGain: { value: 0.42 },
+      ...sky,
     }),
-    [],
+    [sky],
   );
   const scratch = useMemo(
     () => ({ view: new Vector3(), right: new Vector3(), up: new Vector3() }),
@@ -166,9 +175,11 @@ export function BackgroundBlackhole({
         name="background-blackhole-disk"
         onClick={handleOpenArchive}
         onPointerUp={handleDrop}
+        renderOrder={BLACKHOLE_RENDER_ORDER}
       >
         <planeGeometry args={[BACKGROUND_BLACKHOLE_HALF * 2, BACKGROUND_BLACKHOLE_HALF * 2]} />
         <shaderMaterial
+          defines={LENSED_SKY}
           depthWrite={false}
           fragmentShader={BLACKHOLE_RAYMARCH_FRAGMENT_SHADER}
           ref={materialRef}

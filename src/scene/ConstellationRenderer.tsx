@@ -1,21 +1,25 @@
 import { Html, Line } from '@react-three/drei';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useCallback, useMemo, useRef, type ComponentRef } from 'react';
 import type { Group, Object3D } from 'three';
 
 import type { Constellation, ConstellationDraft, Star } from '../domain/models';
 import {
   calculateConstellationLabelPosition,
-  CONSTELLATION_HOVER_OPACITY,
-  CONSTELLATION_IDLE_OPACITY,
   CONSTELLATION_NAME_FADE_SECONDS,
   createConstellationDraftPreviewPoints,
   createConstellationLineViewModels,
   sampleConstellationLinePoints,
   type ConstellationLineViewModel,
 } from './constellationRendererModel';
+import { ConstellationLight, type ConstellationLightHandle } from './ConstellationLight';
+import { getStarInstancePhase } from './starRendererModel';
 import { useThreeResourceTracking } from './threeResourceRegistry';
+import { useTapReveal } from './useTapReveal';
 import { useVisibleElapsedSeconds } from './VisibilityClock';
+
+/** A finger needs far more to aim at than a two-pixel line. */
+const CONSTELLATION_HIT_WIDTH_PX = 18;
 
 type LineHandle = ComponentRef<typeof Line>;
 
@@ -30,22 +34,15 @@ function ActiveConstellationLine({
   activeStars,
   reducedMotion,
 }: ActiveConstellationLineProps) {
-  const [hovered, setHovered] = useState(false);
-  const trackGlowResources = useThreeResourceTracking<Object3D>();
+  const pick = useTapReveal();
+  const hovered = pick.revealedId !== null;
   const trackLineResources = useThreeResourceTracking<Object3D>();
-  const glowLineRef = useRef<LineHandle | null>(null);
+  const lightRef = useRef<ConstellationLightHandle | null>(null);
   const mainLineRef = useRef<LineHandle | null>(null);
   const labelGroupRef = useRef<Group>(null);
   const elapsedVisibleSeconds = useVisibleElapsedSeconds();
-  const opacity = hovered
-    ? CONSTELLATION_HOVER_OPACITY
-    : CONSTELLATION_IDLE_OPACITY;
-  const stop = (event: ThreeEvent<PointerEvent>) => event.stopPropagation();
+  const phase = (getStarInstancePhase(line.id) / (Math.PI * 2)) % 1;
 
-  const setGlowRef = useCallback((node: LineHandle | null) => {
-    glowLineRef.current = node;
-    trackGlowResources(node);
-  }, [trackGlowResources]);
   const setMainRef = useCallback((node: LineHandle | null) => {
     mainLineRef.current = node;
     trackLineResources(node);
@@ -59,7 +56,7 @@ function ActiveConstellationLine({
     );
     if (points.length < 2) return;
     const flat = points.flat();
-    glowLineRef.current?.geometry.setPositions(flat);
+    lightRef.current?.setPoints(points);
     mainLineRef.current?.geometry.setPositions(flat);
     const label = calculateConstellationLabelPosition(points);
     labelGroupRef.current?.position.set(label[0], label[1], label[2]);
@@ -74,42 +71,28 @@ function ActiveConstellationLine({
         constellationId: line.id,
       }}
     >
-      <Line
+      <ConstellationLight
         color={line.color}
-        lineWidth={6}
-        opacity={opacity * 0.2}
-        points={line.points}
-        ref={setGlowRef}
-        transparent
-        toneMapped={false}
-        userData={{
-          archiveObjectType: 'active-constellation-line',
-          constellationId: line.id,
-          selectiveBloomTarget: true,
-        }}
+        elapsed={elapsedVisibleSeconds}
+        handle={lightRef}
+        hovered={hovered}
+        phase={phase}
+        reducedMotion={reducedMotion}
+        segments={line.points.length - 1}
       />
+      {/* Picking only: wider than anything drawn, and never drawn itself. */}
       <Line
+        {...pick.handlersFor(line.id)}
         color={line.color}
-        lineWidth={2}
-        onPointerOut={(event) => {
-          stop(event);
-          setHovered(false);
-        }}
-        onPointerOver={(event) => {
-          stop(event);
-          setHovered(true);
-        }}
-        opacity={opacity}
+        lineWidth={CONSTELLATION_HIT_WIDTH_PX}
         points={line.points}
         ref={setMainRef}
-        transparent
         toneMapped={false}
         userData={{
           archiveObjectType: 'active-constellation-line',
-          bloomIntensity: 1,
           constellationId: line.id,
-          selectiveBloomTarget: true,
         }}
+        visible={false}
       />
       <group ref={labelGroupRef} position={line.labelPosition}>
       <Html

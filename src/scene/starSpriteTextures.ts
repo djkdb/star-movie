@@ -41,18 +41,3 @@ export function getStarHaloTexture(): DataTexture {
   });
   return haloTexture;
 }
-
-let spikeTexture: DataTexture | null = null;
-
-/**
- * A thin horizontal light streak — bright center tapering to both ends — used
- * for diffraction spikes. Rendered via rotated, elongated sprites.
- */
-export function getStarSpikeTexture(): DataTexture {
-  spikeTexture ??= buildTexture(64, (nx, ny) => {
-    const along = Math.max(0, 1 - Math.abs(nx)) ** 2.6;
-    const across = Math.exp(-((ny * 5.5) ** 2));
-    return along * across;
-  });
-  return spikeTexture;
-}

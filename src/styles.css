@@ -2857,6 +2857,29 @@ progress::-moz-progress-bar {
   flex: none;
 }
 
+/* The portrait is framed 1.7 radii wide, so it hangs past the chip's own box
+   by that much and the globe lands exactly where the painted one was. */
+.planet-portrait {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  animation: portrait-develop 0.6s var(--ease-out-soft) both;
+}
+
+.planet-portrait img {
+  position: absolute;
+  top: -35%;
+  left: -35%;
+  width: 170%;
+  height: 170%;
+  max-width: none;
+  pointer-events: none;
+}
+
+@keyframes portrait-develop {
+  from { opacity: 0; }
+}
+
 .planet-chip[data-geometry='crystal'] {
   border-radius: 14%;
   clip-path: polygon(50% 0%, 90% 30%, 78% 100%, 22% 100%, 10% 30%);

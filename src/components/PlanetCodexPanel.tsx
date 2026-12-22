@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
 import {
@@ -9,6 +9,7 @@ import {
 } from '../domain/planetCatalog';
 import type { PlanetRarity } from '../domain/models';
 import { exportGalaxyPoster } from '../scene/galaxyCapture';
+import { requestPlanetPortrait } from '../scene/planetPortraits';
 import { PlanetPullReveal } from '../scene/PlanetPullReveal';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import { selectPlanetCodexViewModel } from '../store/selectors';
@@ -18,8 +19,50 @@ export interface PlanetCodexPanelProps {
   store: ArchiveStoreApi;
 }
 
-/** Small CSS rendering of a planet, driven entirely by its species palette. */
-function PlanetChip({ species, size = 48 }: { species: PlanetSpecies; size?: number }) {
+/**
+ * A world on its codex card: its real portrait, over a painted stand-in that
+ * covers the moment before it develops and the devices that cannot draw it.
+ */
+function PlanetChip({
+  species,
+  size = 48,
+  portraits,
+}: {
+  species: PlanetSpecies;
+  size?: number;
+  portraits: boolean;
+}) {
+  const chipRef = useRef<HTMLSpanElement>(null);
+  const [portrait, setPortrait] = useState<string | null>(null);
+  useEffect(() => {
+    const chip = chipRef.current;
+    // The panel stays mounted while it is closed, so wait until the card is
+    // really on screen: shooting them all at launch would fight the sky for
+    // the GPU during the opening flight.
+    if (!portraits || chip === null || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+    let current = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      void requestPlanetPortrait(species).then((url) => {
+        if (current) setPortrait(url);
+      });
+    });
+    observer.observe(chip);
+    return () => {
+      current = false;
+      observer.disconnect();
+    };
+  }, [portraits, species]);
+  if (portrait !== null) {
+    return (
+      <span aria-hidden="true" className="planet-portrait" style={{ width: size, height: size }}>
+        <img alt="" src={portrait} />
+      </span>
+    );
+  }
   const glow =
     species.rarity === 'legendary'
       ? `0 0 16px ${species.emissiveColor}, inset 0 0 10px rgba(255,255,255,0.15)`
@@ -30,6 +73,7 @@ function PlanetChip({ species, size = 48 }: { species: PlanetSpecies; size?: num
     <span
       aria-hidden="true"
       className="planet-chip"
+      ref={chipRef}
       data-geometry={species.geometry}
       style={{
         width: size,
@@ -145,7 +189,10 @@ export function PlanetCodexPanel({ store }: PlanetCodexPanelProps) {
           >
             {entry.owned ? (
               <>
-                <PlanetChip species={entry.species} />
+                <PlanetChip
+                  portraits={runtime.qualityLevel !== 'reducedBloom'}
+                  species={entry.species}
+                />
                 <span className="planet-dex-name">{entry.species.name}</span>
                 <span
                   className="planet-dex-rarity"

@@ -7,7 +7,6 @@ import {
   createStarDragPayload,
   getRatingVisual,
   getStarAppearance,
-  getStarDisplayColor,
   sampleBlackholeGravityPull,
   sampleStarDriftOffset,
   STAR_TINT_PALETTE,
@@ -157,8 +156,7 @@ describe('individual Star visual model', () => {
     );
     expect(colors.size).toBeGreaterThanOrEqual(4);
 
-    // Display colors are valid hex and dimmer for low ratings.
-    expect(getStarDisplayColor('star-appearance', 4)).toMatch(/^#[0-9a-f]{6}$/);
+    expect(appearance.color).toMatch(/^#[0-9a-f]{6}$/i);
     expect(() => getStarAppearance('', 3)).toThrow(RangeError);
   });
 
