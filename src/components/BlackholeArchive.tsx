@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
 import { formatStoredDay } from '../domain/watchedDateText';
+import { GENRE_STAR_HUES } from '../scene/starVisualModel';
 import type { ArchiveStoreApi } from '../store/archiveStore';
+import { EMPTY_BLACKHOLE_MESSAGE } from '../store/selectors';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NO_REVIEW_TEXT } from './copy';
+import { EmptyState } from './EmptyState';
 
 interface PendingArchiveDelete {
   starId: string;
@@ -27,6 +30,12 @@ export function BlackholeArchive({
   );
   const [pendingDelete, setPendingDelete] = useState<PendingArchiveDelete | null>(null);
 
+  // Whatever fell in last is nearest the top, where you will look for it.
+  const works = useMemo(
+    () => [...archivedWorks].sort((left, right) => right.discardedAt.localeCompare(left.discardedAt)),
+    [archivedWorks],
+  );
+
   const openPermanentDelete = (starId: string, title: string) => {
     setPendingDelete({
       starId,
@@ -43,52 +52,58 @@ export function BlackholeArchive({
   };
 
   return (
-    <section aria-labelledby={headingId} className="archive-panel">
-      <div className="panel-heading-row">
-        <div>
-          <p className="eyebrow">BLACKHOLE ARCHIVE</p>
-          <h2 id={headingId}>블랙홀 아카이브</h2>
-        </div>
-        <span className="archive-count" aria-label={`보관 작품 ${archivedWorks.length}개`}>
-          {archivedWorks.length}
-        </span>
+    <section aria-labelledby={headingId} className="archive-panel fallen-works">
+      <div className="fallen-heading">
+        <h3 id={headingId}>놓아준 작품들</h3>
+        <span className="visually-hidden">보관 작품 {archivedWorks.length}개</span>
+        {works.length > 0 && <p>사라지지 않고 블랙홀 둘레를 돌고 있어요.</p>}
       </div>
 
-      {archivedWorks.length === 0 ? (
-        <p className="empty-state" aria-live="polite">블랙홀은 아직 비어 있어요</p>
+      {works.length === 0 ? (
+        <EmptyState
+          hint="마음에 남지 않은 작품은 여기로 보낼 수 있어요. 언제든 다시 꺼낼 수 있고요."
+          role="status"
+          title={EMPTY_BLACKHOLE_MESSAGE}
+          variant="blackhole"
+        />
       ) : (
-        <ul className="archive-list">
-          {archivedWorks.map((work) => (
-            <li className="archive-list-item" key={work.id}>
-              <h3>{work.title}</h3>
-              <dl>
-                <div>
-                  <dt>감독</dt>
-                  <dd>{work.director}</dd>
-                </div>
-                <div>
-                  <dt>보관일</dt>
-                  <dd><time dateTime={work.discardedAt}>{formatStoredDay(work.discardedAt)}</time></dd>
-                </div>
-                <div>
-                  <dt>감상평</dt>
-                  <dd>{work.review.length === 0 ? NO_REVIEW_TEXT : work.review}</dd>
-                </div>
-              </dl>
-              <div className="archive-actions">
+        <ul className="fallen-list">
+          {works.map((work, index) => (
+            <li
+              className="stagger-in"
+              key={work.id}
+              style={{
+                '--stagger-i': Math.min(index, 12),
+                '--hue': GENRE_STAR_HUES[work.genre],
+              } as CSSProperties}
+            >
+              <span aria-hidden="true" className="fallen-ember" />
+              <div className="fallen-text">
+                <h4>{work.title}</h4>
+                <p className={work.review.length === 0 ? 'is-unwritten' : undefined}>
+                  {work.review.length === 0 ? NO_REVIEW_TEXT : work.review}
+                </p>
+                <p className="fallen-notes">
+                  <span>{work.director}</span>
+                  <time dateTime={work.discardedAt}>{formatStoredDay(work.discardedAt)}</time>
+                </p>
+              </div>
+              <div className="fallen-actions">
                 <button
-                  className="primary-action"
+                  aria-label={`${work.title} 복원`}
+                  className="secondary-action"
                   onClick={() => store.getState().commands.restoreArchived(work.id)}
                   type="button"
                 >
-                  {work.title} 복원
+                  다시 하늘로
                 </button>
                 <button
-                  className="danger-action"
+                  aria-label={`${work.title} 영구 삭제`}
+                  className="quiet-danger"
                   onClick={() => openPermanentDelete(work.id, work.title)}
                   type="button"
                 >
-                  {work.title} 영구 삭제
+                  지우기
                 </button>
               </div>
             </li>

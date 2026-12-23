@@ -1,14 +1,24 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
-import { formatStoredDay } from '../domain/watchedDateText';
+import type { Star } from '../domain/models';
+import { posterUrl } from '../services/tmdbClient';
+import { GENRE_STAR_HUES } from '../scene/starVisualModel';
+import {
+  ARCHIVE_INDEX_LABELS,
+  ARCHIVE_INDEXES,
+  groupArchive,
+  type ArchiveIndex,
+} from '../store/archiveIndex';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import {
   EMPTY_SKY_MESSAGE,
-  selectListViewModel,
-  type ListSortOption,
+  matchesActiveWorkListPredicate,
+  NO_SEARCH_MATCH_MESSAGE,
 } from '../store/selectors';
 import { EmptyState } from './EmptyState';
+import { GenreFilter } from './GenreFilter';
+import { SearchIcon } from './icons';
 import { GenreBadge, RatingDisplay } from './WorkMetadata';
 
 export interface ListViewProps {
@@ -16,210 +26,227 @@ export interface ListViewProps {
 }
 
 /**
- * How many rows a section shows before it asks. An archive of forty-odd works
- * rendered every row at once, which made the panel six screens tall and buried
- * everything below the list — 별자리 만들기 sat about 2,500px down, where
- * nobody was ever going to find it. Twelve is roughly one panel-height, so the
- * list reads as a list and the sections after it stay within reach.
+ * How many rows show before the list asks. An archive of forty-odd works
+ * rendered every row at once, which made the panel six screens tall.
  */
-const SECTION_PAGE_SIZE = 12;
+const PAGE_SIZE = 12;
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+function dayParts(watchedDate: string): { day: number; weekday: string } {
+  const [year, month, day] = watchedDate.split('-').map(Number) as [number, number, number];
+  return { day, weekday: WEEKDAYS[new Date(year, month - 1, day).getDay()]! };
+}
+
+function shortDate(watchedDate: string): string {
+  return `${watchedDate.slice(0, 4)}. ${Number(watchedDate.slice(5, 7))}. ${Number(watchedDate.slice(8, 10))}.`;
+}
+
+interface RowProps {
+  work: Star;
+  index: ArchiveIndex;
+  order: number;
+  onOpen(): void;
+}
+
+function WorkRow({ work, index, order, onOpen }: RowProps) {
+  const { day, weekday } = dayParts(work.watchedDate);
+  const poster = posterUrl(work.posterPath, 'w92');
+  const byDate = index === 'date';
+  // Under a heading that already says who or what, saying it again is noise.
+  const notes = [
+    index === 'director' ? null : work.director,
+    byDate ? null : shortDate(work.watchedDate),
+    byDate && work.watchedWith !== undefined ? work.watchedWith : null,
+  ].filter((note): note is string => note !== null);
+  return (
+    <li
+      className="stagger-in work-row"
+      style={{
+        '--stagger-i': Math.min(order, 12),
+        '--hue': GENRE_STAR_HUES[work.genre],
+        '--rating': work.rating,
+      } as CSSProperties}
+    >
+      <button onClick={onOpen} type="button">
+        {byDate && (
+          <time className="work-row-day" dateTime={work.watchedDate}>
+            <b>{day}</b>
+            <span>{weekday}</span>
+          </time>
+        )}
+        {/* On the line of days, each night is its star: genre for the colour,
+            rating for the size. */}
+        <span aria-hidden="true" className="work-row-star"><i /></span>
+        <span className="work-row-text">
+          <span className="work-title">{work.title}</span>
+          <span className="work-row-notes">
+            <GenreBadge genre={work.genre} />
+            {notes.map((note) => <span key={note}>{note}</span>)}
+          </span>
+        </span>
+        {poster !== null && (
+          <img alt="" className="work-row-poster" loading="lazy" src={poster} />
+        )}
+        <RatingDisplay rating={work.rating} />
+      </button>
+    </li>
+  );
+}
 
 export function ListView({ store }: ListViewProps) {
-  const persisted = useStore(store, (state) => state.persisted);
+  const stars = useStore(store, (state) => state.persisted.stars);
   const selectedGenres = useStore(store, (state) => state.runtime.selectedGenres);
-  const isDrawerOpen = useStore(store, (state) => state.runtime.isListDrawerOpen);
-  const [sortBy, setSortBy] = useState<ListSortOption>('rating');
+  const { index, jumpTo } = useStore(store, (state) => state.runtime.archiveView);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeLimit, setActiveLimit] = useState(SECTION_PAGE_SIZE);
-  const [archiveLimit, setArchiveLimit] = useState(SECTION_PAGE_SIZE);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const groupRefs = useRef(new Map<string, HTMLElement>());
+  const sentinelRef = useRef<HTMLSpanElement>(null);
+  const [pinned, setPinned] = useState(false);
 
+  // The tools only need a backing once rows are passing underneath them;
+  // drawn all the time it cut a band across the glass.
   useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
+    const sentinel = sentinelRef.current;
+    if (sentinel === null || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => setPinned(entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.width > 0),
+      { root: sentinel.closest('.shell-panel') },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
 
-    const desktopQuery = window.matchMedia('(min-width: 768px)');
-    let wasDesktop = desktopQuery.matches;
-    const preserveDesktopVisibility = (event: MediaQueryListEvent) => {
-      if (wasDesktop && !event.matches) {
-        store.getState().commands.setListDrawerOpen(true);
-      }
-      wasDesktop = event.matches;
-    };
-    desktopQuery.addEventListener('change', preserveDesktopVisibility);
-    return () => desktopQuery.removeEventListener('change', preserveDesktopVisibility);
-  }, [store]);
-  const viewModel = useMemo(
-    () => selectListViewModel(
-      { persisted, runtime: store.getState().runtime },
-      { sortBy, searchQuery, selectedGenres },
-    ),
-    [persisted, searchQuery, selectedGenres, sortBy, store],
+  const works = useMemo(
+    () => stars.filter((star) => matchesActiveWorkListPredicate(star, searchQuery, selectedGenres)),
+    [searchQuery, selectedGenres, stars],
   );
+  const groups = useMemo(() => groupArchive(works, index), [index, works]);
 
   // A new search is a new list, so it starts from the top again rather than
   // inheriting however far the previous one had been expanded.
   useEffect(() => {
-    setActiveLimit(SECTION_PAGE_SIZE);
-  }, [searchQuery, sortBy, selectedGenres]);
+    setLimit(PAGE_SIZE);
+  }, [searchQuery, index, selectedGenres]);
 
-  const shownActiveWorks = viewModel.activeWorks.slice(0, activeLimit);
-  const hiddenActiveCount = viewModel.activeWorks.length - shownActiveWorks.length;
-  const shownArchivedWorks = viewModel.archivedWorks.slice(0, archiveLimit);
-  const hiddenArchivedCount = viewModel.archivedWorks.length - shownArchivedWorks.length;
+  // Asked for one shelf in particular — a month tapped on the calendar, a name
+  // on the overview — so open the list that far and bring it to the top.
+  useEffect(() => {
+    if (jumpTo === null) return;
+    let through = 0;
+    for (const group of groups) {
+      through += group.works.length;
+      if (group.key === jumpTo) break;
+    }
+    setSearchQuery('');
+    setLimit((current) => Math.max(current, Math.ceil(through / PAGE_SIZE) * PAGE_SIZE));
+    const frame = window.requestAnimationFrame(() => {
+      groupRefs.current.get(jumpTo)?.scrollIntoView?.({ block: 'start' });
+      store.getState().commands.showArchive({ jumpTo: null });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [groups, jumpTo, store]);
+
+  let left = limit;
+  const shownGroups = groups.flatMap((group) => {
+    if (left <= 0) return [];
+    const shown = group.works.slice(0, left);
+    left -= shown.length;
+    return [{ ...group, shown }];
+  });
+  const hiddenCount = Math.max(0, works.length - limit);
+  const isFiltering = searchQuery.trim().length > 0 || selectedGenres.size > 0;
+  let order = 0;
+  let lastYear = '';
 
   return (
-    <>
-      <button
-        className="drawer-toggle"
-        type="button"
-        aria-controls="archive-list-drawer"
-        aria-expanded={isDrawerOpen}
-        onClick={() => store.getState().commands.toggleListDrawer()}
-      >
-        {isDrawerOpen ? '목록 닫기' : '목록 열기'}
-      </button>
-      <aside
-        id="archive-list-drawer"
-        className={`list-view glass-panel${isDrawerOpen ? ' is-open' : ''}`}
-        data-drawer-state={isDrawerOpen ? 'open' : 'closed'}
-        aria-labelledby="list-view-heading"
-      >
-        <h2 id="list-view-heading">작품 목록</h2>
-        {/* Pinned: scrolling forty works used to carry the search box away
-            with them, so the one control that makes a long list usable was
-            only reachable from the top of it. */}
-        <div className="list-controls is-pinned">
-          <label htmlFor="work-search">검색</label>
+    <section aria-labelledby="active-work-heading" className="list-view" data-index={index}>
+      {/* Pinned: scrolling a long list used to carry the search box away with
+          it, so the control that makes it usable was only at the top. */}
+      <span aria-hidden="true" className="list-sentinel" ref={sentinelRef} />
+      <div className="list-tools" data-pinned={pinned}>
+        <label className="search-field">
+          <SearchIcon size={17} />
+          <span className="visually-hidden">검색</span>
           <input
-            id="work-search"
-            type="search"
-            placeholder="제목 또는 감독"
-            value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="제목이나 감독"
+            type="search"
+            value={searchQuery}
           />
-          <label htmlFor="work-sort">정렬</label>
-          <select
-            id="work-sort"
-            value={sortBy}
-            onChange={(event) => setSortBy(event.target.value as ListSortOption)}
-            onKeyDown={(event) => {
-              if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-              event.preventDefault();
-              setSortBy(event.key === 'ArrowDown' ? 'latest' : 'rating');
+        </label>
+        <div aria-label="정리 순서" className="index-chips" role="radiogroup">
+          {ARCHIVE_INDEXES.map((option) => (
+            <label className={option === index ? 'is-selected' : undefined} key={option}>
+              <input
+                checked={option === index}
+                className="visually-hidden"
+                name="archive-index"
+                onChange={() => store.getState().commands.showArchive({ index: option })}
+                type="radio"
+                value={option}
+              />
+              {ARCHIVE_INDEX_LABELS[option]}
+            </label>
+          ))}
+        </div>
+      </div>
+      <GenreFilter compact store={store} />
+      <h3 className="visually-hidden" id="active-work-heading">하늘의 별 ({works.length})</h3>
+
+      {works.length === 0 ? (
+        <EmptyState
+          hint={isFiltering
+            ? '제목이나 감독 이름을 다시 확인해 보세요.'
+            : '첫 작품을 기록하면 여기에 별이 하나 떠요.'}
+          role="status"
+          title={isFiltering ? NO_SEARCH_MATCH_MESSAGE : EMPTY_SKY_MESSAGE}
+          variant="archive"
+        />
+      ) : shownGroups.map((group) => {
+        const year = index === 'date' ? group.key.slice(0, 4) : '';
+        const opensYear = year !== lastYear;
+        lastYear = year;
+        return (
+          <div
+            className="work-group"
+            key={group.key}
+            ref={(element) => {
+              if (element === null) groupRefs.current.delete(group.key);
+              else groupRefs.current.set(group.key, element);
             }}
           >
-            <option value="rating">별점 높은 순</option>
-            <option value="latest">최신 등록 순</option>
-          </select>
-        </div>
-
-        <section aria-labelledby="active-work-heading">
-          {/* "활성 작품" is how the store thinks of them. In the sky they
-              are stars, and the black hole below is what they are not. */}
-          <h3 id="active-work-heading">하늘의 별 ({viewModel.activeWorkCount})</h3>
-          {viewModel.activeWorksEmptyMessage !== null ? (
-            <EmptyState
-              hint={viewModel.activeWorksEmptyMessage === EMPTY_SKY_MESSAGE
-                ? '첫 작품을 기록하면 여기에 별이 하나 떠요.'
-                : '제목이나 감독 이름을 다시 확인해 보세요.'}
-              role="status"
-              title={viewModel.activeWorksEmptyMessage}
-              variant="archive"
-            />
-          ) : (
+            {opensYear && <p className="work-group-year">{year}</p>}
+            <h4>
+              {group.title}
+              <span>{group.works.length}편</span>
+            </h4>
             <ul className="work-list">
-              {shownActiveWorks.map((work, index) => (
-                <li className="stagger-in" key={work.id} style={{ '--stagger-i': Math.min(index, 12) } as CSSProperties}>
-                  <button
-                    type="button"
-                    onClick={() => store.getState().commands.requestCameraFocus({
-                      type: 'star',
-                      starId: work.id,
-                    })}
-                  >
-                    <span className="work-title">{work.title}</span>
-                    <GenreBadge genre={work.genre} />
-                    <RatingDisplay rating={work.rating} />
-                    <span>{work.director}</span>
-                  </button>
-                </li>
+              {group.shown.map((work) => (
+                <WorkRow
+                  index={index}
+                  key={work.id}
+                  onOpen={() => store.getState().commands.requestCameraFocus({
+                    type: 'star',
+                    starId: work.id,
+                  })}
+                  order={order++}
+                  work={work}
+                />
               ))}
             </ul>
-          )}
-          {hiddenActiveCount > 0 && (
-            <button
-              className="section-more"
-              type="button"
-              onClick={() => setActiveLimit((limit) => limit + SECTION_PAGE_SIZE)}
-            >
-              {hiddenActiveCount}편 더 보기
-            </button>
-          )}
-        </section>
-
-        <section aria-labelledby="constellation-list-heading">
-          <h3 id="constellation-list-heading">이어 둔 별자리</h3>
-          {viewModel.activeConstellations.length === 0 ? (
-            <EmptyState
-              hint="별 두 개를 고르면 사이에 선이 그어져요."
-              title="아직 이어 둔 별자리가 없어요"
-              variant="constellation"
-            />
-          ) : (
-            <ul className="constellation-list">
-              {viewModel.activeConstellations.map((constellation, index) => (
-                <li className="stagger-in" key={constellation.id} style={{ '--stagger-i': Math.min(index, 12) } as CSSProperties}>
-                  <button
-                    type="button"
-                    onClick={() => store.getState().commands.requestCameraFocus({
-                      type: 'constellation',
-                      constellationId: constellation.id,
-                    })}
-                  >
-                    <span
-                      className="constellation-swatch"
-                      style={{ backgroundColor: constellation.color }}
-                      aria-hidden="true"
-                    />
-                    {constellation.name} ({constellation.activeStarCount})
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section aria-labelledby="archive-list-heading">
-          <h3 id="archive-list-heading">블랙홀 보관함</h3>
-          {viewModel.archiveEmptyMessage !== null ? (
-            <EmptyState
-              hint="마음에 남지 않은 작품은 여기로 보낼 수 있어요."
-              role="status"
-              title={viewModel.archiveEmptyMessage}
-              variant="blackhole"
-            />
-          ) : (
-            <ul className="compact-archive-list">
-              {shownArchivedWorks.map((work, index) => (
-                <li className="stagger-in" key={work.id} style={{ '--stagger-i': Math.min(index, 12) } as CSSProperties}>
-                  <strong>{work.title}</strong>
-                  <span>{work.director}</span>
-                  <p>{work.review || '남긴 말 없음'}</p>
-                  <time dateTime={work.discardedAt}>{formatStoredDay(work.discardedAt)}</time>
-                </li>
-              ))}
-            </ul>
-          )}
-          {hiddenArchivedCount > 0 && (
-            <button
-              className="section-more"
-              type="button"
-              onClick={() => setArchiveLimit((limit) => limit + SECTION_PAGE_SIZE)}
-            >
-              {hiddenArchivedCount}편 더 보기
-            </button>
-          )}
-        </section>
-      </aside>
-    </>
+          </div>
+        );
+      })}
+      {hiddenCount > 0 && (
+        <button
+          className="section-more"
+          onClick={() => setLimit((current) => current + PAGE_SIZE)}
+          type="button"
+        >
+          {hiddenCount}편 더 보기
+        </button>
+      )}
+    </section>
   );
 }

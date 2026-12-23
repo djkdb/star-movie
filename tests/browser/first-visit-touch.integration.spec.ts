@@ -8,20 +8,15 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { bootArchive } from './fixtures/archiveFixture';
 
-const PANEL_LABELS = [
-  '아카이브 현황',
-  '작품 목록 패널',
-  '작품 추가',
-  '행성 도감',
-  '작품 DOM 탐색 패널',
-] as const;
+// The keyboard-only route is left out: nothing about it is meant for a finger.
+const PANEL_LABELS = ['돌아보기', '아카이브', '기록하기', '행성 도감', '보관과 설정'] as const;
 
 const PHONE = { width: 390, height: 844 };
 
 /** What a real tap at each dock button's centre would actually land on. */
 async function findCoveredDockButtons(page: Page): Promise<string[]> {
   return page.evaluate(() =>
-    [...document.querySelectorAll('.dock-button')]
+    [...document.querySelectorAll('.dock-button:not(.is-assistive)')]
       .filter((button) => {
         const box = button.getBoundingClientRect();
         const hit = document.elementFromPoint(
@@ -52,7 +47,7 @@ test.describe('first visit on a phone', () => {
     await page.waitForTimeout(2_500);
 
     for (const label of PANEL_LABELS) {
-      const dockButton = page.getByRole('button', { name: label });
+      const dockButton = page.getByRole('button', { name: label, exact: true });
       // No force: a tap that needs forcing is a tap a finger cannot make.
       await dockButton.tap();
       await expect(dockButton).toHaveAttribute('aria-expanded', 'true');

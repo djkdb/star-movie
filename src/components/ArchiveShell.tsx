@@ -3,15 +3,28 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 
+import { CloseIcon } from './icons';
+
 export interface ShellPanelDefinition {
   id: string;
+  /** Full name, for assistive tech; the short one must appear inside it. */
   label: string;
+  /** What the dock shows under the icon. */
+  shortLabel?: string;
   icon: ReactNode;
   content: ReactNode;
   wide?: boolean;
+  /** Draws the button as the dock's one invitation rather than as a tab. */
+  prominent?: boolean;
+  /**
+   * Reachable by keyboard and screen reader only. The plain-text route through
+   * the archive has to exist, but it is not something to offer everyone.
+   */
+  assistive?: boolean;
 }
 
 export interface ArchiveShellProps {
@@ -102,27 +115,43 @@ export function ArchiveShell({
     };
   }, [closePanel, openPanelId]);
 
+  const shownTabs = panels.filter((panel) => panel.assistive !== true);
+  const activeTab = shownTabs.findIndex((panel) => panel.id === openPanelId);
+
   return (
     <section aria-label="반응형 우주 아카이브" className="archive-shell" ref={shellRef}>
       <div className="archive-shell-canvas">{canvas}</div>
 
-      <nav aria-label="아카이브 패널" className="shell-dock">
+      <nav
+        aria-label="아카이브 패널"
+        className="shell-dock"
+        data-active={activeTab === -1 ? 'none' : 'some'}
+        style={{ '--dock-active': Math.max(activeTab, 0) } as CSSProperties}
+      >
+        {/* One lens of light that slides between tabs, not five that blink. */}
+        <span aria-hidden="true" className="dock-lens" />
         {panels.map((panel) => (
           <button
             aria-controls={`shell-panel-${panel.id}`}
             aria-expanded={openPanelId === panel.id}
-            className={`dock-button${openPanelId === panel.id ? ' is-active' : ''}`}
-            data-label={panel.label}
+            className={[
+              'dock-button',
+              openPanelId === panel.id ? 'is-active' : '',
+              panel.prominent === true ? 'is-prominent' : '',
+              panel.assistive === true ? 'is-assistive' : '',
+            ].filter(Boolean).join(' ')}
             key={panel.id}
             onClick={() => togglePanel(panel.id)}
             ref={(element) => {
               if (element === null) dockButtonRefs.current.delete(panel.id);
               else dockButtonRefs.current.set(panel.id, element);
             }}
-            title={panel.label}
             type="button"
           >
             <span aria-hidden="true" className="dock-icon">{panel.icon}</span>
+            <span aria-hidden="true" className="dock-label">
+              {panel.shortLabel ?? panel.label}
+            </span>
             <span className="visually-hidden">{panel.label}</span>
           </button>
         ))}
@@ -138,6 +167,16 @@ export function ArchiveShell({
           key={panel.id}
           role="region"
         >
+          {openPanelId === panel.id && (
+            <button
+              aria-label="패널 닫기"
+              className="shell-panel-close"
+              onClick={() => closePanel({ restoreFocus: true })}
+              type="button"
+            >
+              <CloseIcon size={18} />
+            </button>
+          )}
           <div className="shell-panel-body">{panel.content}</div>
         </div>
       ))}

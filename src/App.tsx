@@ -7,19 +7,20 @@ import { SceneFocusVeil } from './components/SceneFocusVeil';
 import { AddWorkForm } from './components/AddWorkForm';
 import { ArchiveDomNavigation } from './components/ArchiveDomNavigation';
 import { ArchiveShell, type ShellPanelDefinition } from './components/ArchiveShell';
-import { ConstellationControls } from './components/ConstellationControls';
+import { ArchivePanel } from './components/ArchivePanel';
 import { CloudSyncPanel } from './components/CloudSyncPanel';
 import { WelcomeGate } from './components/WelcomeGate';
 import { DataTransferPanel } from './components/DataTransferPanel';
 import { DemoNotice } from './components/DemoNotice';
+import { DraftBar } from './components/DraftBar';
 import { ReelStudio } from './components/ReelStudio';
 import { GenreFilter } from './components/GenreFilter';
 import { GestureGuide } from './components/GestureGuide';
 import { HUD } from './components/HUD';
 import { SkyUtilities } from './components/SkyUtilities';
-import { ListView } from './components/ListView';
+import { MemoryOfTheDay, RecurringNames, WatchCalendar } from './components/LookBack';
 import { PlanetCodexPanel } from './components/PlanetCodexPanel';
-import { WatchlistPanel } from './components/WatchlistPanel';
+import { Spectrum } from './components/Spectrum';
 import { TmdbAttribution } from './components/TmdbAttribution';
 import { ToastRegion } from './components/ToastRegion';
 import { WorkCard } from './components/WorkCard';
@@ -41,6 +42,7 @@ import {
   type ArchiveStoreApi,
 } from './store/archiveStore';
 import './styles.css';
+import './chrome.css';
 
 function DockGlyph({ children }: { children: ReactNode }) {
   return (
@@ -77,6 +79,13 @@ const DOCK_ICONS = {
   add: (
     <DockGlyph>
       <path d="M12 5 V19 M5 12 H19" />
+    </DockGlyph>
+  ),
+  settings: (
+    <DockGlyph>
+      <path d="M4 7.5 H13 M18.5 7.5 H20 M4 16.5 H5.5 M11 16.5 H20" />
+      <circle cx="15.7" cy="7.5" r="2.5" />
+      <circle cx="8.3" cy="16.5" r="2.5" />
     </DockGlyph>
   ),
   codex: (
@@ -196,57 +205,69 @@ export function App({ store }: AppProps) {
     };
   }, [archiveStore, benchmarkEnabled, benchmarkSource, sceneContentMounted]);
 
-  // A short dock: the daily loop (현황·목록·추가), the 행성 도감 as its own
-  // headline feature, and the DOM navigation fallback. Supporting surfaces
-  // (별자리 만들기, 보고 싶은 작품) are sections inside the panel they act on
-  // rather than each claiming an icon.
+  // Four places and one invitation. Looking back and looking something up are
+  // different moods, so they are different panels; keeping the archive safe is
+  // a chore, so it no longer sits underneath either of them.
   const panels: readonly ShellPanelDefinition[] = [
     {
       id: 'overview',
-      label: '아카이브 현황',
+      label: '돌아보기',
       icon: DOCK_ICONS.overview,
       content: (
         <>
-          <HUD store={archiveStore} />
-          <GenreFilter store={archiveStore} />
-          <ReelStudio store={archiveStore} />
-          <DataTransferPanel store={archiveStore} />
-          <CloudSyncPanel store={archiveStore} />
-          <TmdbAttribution variant="block" />
+          <HUD store={archiveStore}>
+            <MemoryOfTheDay store={archiveStore} />
+            <Spectrum store={archiveStore} />
+            <GenreFilter store={archiveStore} />
+            <WatchCalendar store={archiveStore} />
+            <RecurringNames store={archiveStore} />
+          </HUD>
         </>
       ),
     },
     {
       id: 'list',
-      label: '작품 목록 패널',
+      label: '아카이브',
       icon: DOCK_ICONS.list,
-      content: (
-        <>
-          <ListView store={archiveStore} />
-          <ConstellationControls store={archiveStore} />
-          <WatchlistPanel store={archiveStore} />
-        </>
-      ),
+      content: <ArchivePanel store={archiveStore} />,
     },
     {
       id: 'add',
-      label: '작품 추가',
+      label: '기록하기',
       icon: DOCK_ICONS.add,
       content: <AddWorkForm store={archiveStore} />,
+      prominent: true,
       wide: true,
     },
     {
       id: 'codex',
       label: '행성 도감',
+      shortLabel: '행성',
       icon: DOCK_ICONS.codex,
       content: <PlanetCodexPanel store={archiveStore} />,
       wide: true,
     },
     {
+      id: 'settings',
+      label: '보관과 설정',
+      shortLabel: '설정',
+      icon: DOCK_ICONS.settings,
+      content: (
+        <div className="settings-panel">
+          <h2 className="panel-title">보관과 설정</h2>
+          <ReelStudio store={archiveStore} />
+          <CloudSyncPanel store={archiveStore} />
+          <DataTransferPanel store={archiveStore} />
+          <TmdbAttribution variant="block" />
+        </div>
+      ),
+    },
+    {
       id: 'navigation',
-      label: '작품 DOM 탐색 패널',
+      label: '글자로 작품 찾기',
       icon: DOCK_ICONS.navigation,
       content: <ArchiveDomNavigation store={archiveStore} />,
+      assistive: true,
       wide: true,
     },
   ];
@@ -261,6 +282,7 @@ export function App({ store }: AppProps) {
       </header>
       <ArchiveShell
         canvas={(
+          <>
           <SpaceCanvas
             onBenchmarkSource={benchmarkEnabled ? setBenchmarkSource : undefined}
             onFpsWindowMeasured={benchmarkEnabled ? recordFpsWindow : undefined}
@@ -268,17 +290,21 @@ export function App({ store }: AppProps) {
             sceneContentMounted={sceneContentMounted}
             store={archiveStore}
           />
+          {/* Inside the sky's own layer: laid over the whole app it dimmed the
+              open panel along with what was behind it. */}
+          <SceneFocusVeil />
+          </>
         )}
         onOpenRequestHandled={() => archiveStore.getState().commands.consumePanelRequest()}
         openRequestId={requestedPanelId}
         panels={panels}
       />
       <DemoNotice store={archiveStore} />
-      <SceneFocusVeil />
       <WelcomeGate store={archiveStore} />
       <CursorSpotlight />
       <WorkCard store={archiveStore} />
       <GestureGuide store={archiveStore} />
+      <DraftBar store={archiveStore} />
       <SkyUtilities store={archiveStore} />
       <AchievementPanel store={archiveStore} />
       <ToastRegion store={archiveStore} />

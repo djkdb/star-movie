@@ -60,7 +60,7 @@ export function RatingDisplay({ rating }: { rating: Rating }) {
           <StarGlyph filled={step <= rating} key={step} />
         ))}
       </span>
-      <span className="rating-text">{rating}/5</span>
+      <span className="rating-text">{rating}<span>/5</span></span>
     </span>
   );
 }

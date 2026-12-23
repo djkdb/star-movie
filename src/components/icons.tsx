@@ -91,3 +91,77 @@ export function FilmFrameIcon({ size }: { size?: number }) {
     </Mark>
   );
 }
+
+export function SearchIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <circle cx="10.8" cy="10.8" r="6.3" />
+      <path d="M15.6 15.6 L20.2 20.2" />
+    </Mark>
+  );
+}
+
+export function CloseIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <path d="M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5" />
+    </Mark>
+  );
+}
+
+export function PencilIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <path d="M5 19 L6 15 L15.8 5.2 a1.7 1.7 0 0 1 2.4 0 L18.8 5.8 a1.7 1.7 0 0 1 0 2.4 L9 18 Z" />
+      <path d="M14.2 6.8 L17.2 9.8" />
+    </Mark>
+  );
+}
+
+/** Round again: the same film on another night. */
+export function ReplayIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <path d="M5.2 9.6 A7.4 7.4 0 1 1 4.6 12.9" />
+      <path d="M5 5.2 V9.8 H9.6" />
+    </Mark>
+  );
+}
+
+export function ShareIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <path d="M12 14.6 V4 M8.2 7.6 L12 3.8 L15.8 7.6" />
+      <path d="M7.4 11 H6 a1.4 1.4 0 0 0-1.4 1.4 V18.6 A1.4 1.4 0 0 0 6 20 H18 a1.4 1.4 0 0 0 1.4-1.4 V12.4 A1.4 1.4 0 0 0 18 11 H16.6" />
+    </Mark>
+  );
+}
+
+/** Three stars joined, for making a constellation. */
+export function ConstellationIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <path d="M6.4 16.4 L10.4 8.6 M12.8 7.9 L17.6 14" />
+      <circle cx="5.6" cy="18" r="1.8" />
+      <circle cx="11.4" cy="6.8" r="1.8" />
+      <circle cx="18.6" cy="15.6" r="1.8" />
+    </Mark>
+  );
+}
+
+export function BlackholeIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M8.4 9.8 C4.6 10.4 2.6 11.6 3 13 C3.5 14.8 8 15 12.6 13.9 C17.4 12.8 21.2 10.6 20.8 9 C20.5 7.9 18.4 7.6 15.4 8" />
+    </Mark>
+  );
+}
+
+export function ChevronIcon({ size, direction }: { size?: number; direction: 'left' | 'right' }) {
+  return (
+    <Mark size={size}>
+      <path d={direction === 'left' ? 'M14.5 6 L8.5 12 L14.5 18' : 'M9.5 6 L15.5 12 L9.5 18'} />
+    </Mark>
+  );
+}

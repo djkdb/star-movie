@@ -102,6 +102,8 @@ export function PlanetCodexPanel({ store }: PlanetCodexPanelProps) {
     () => selectPlanetCodexViewModel({ persisted, runtime }),
     [persisted, runtime],
   );
+  // Pulls are appended, so the last one is the newest arrival.
+  const latest = getPlanetSpecies(persisted.planetCollection.planets.at(-1)?.speciesId ?? '');
   const [reveal, setReveal] = useState<RevealState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -140,28 +142,31 @@ export function PlanetCodexPanel({ store }: PlanetCodexPanelProps) {
     <div className="planet-codex">
       <header className="planet-codex-header">
         <h2>행성 도감</h2>
-        <span className="planet-codex-rate">
+        <p className="planet-codex-rate">
           수집 {viewModel.collected}/{viewModel.total}
-        </span>
+        </p>
       </header>
 
       <section className="planet-gacha" aria-label="행성 뽑기">
-        <div className="planet-gacha-status">
-          <p className="planet-ticket-count">
-            <span className="ticket-icon"><TicketIcon size={15} /></span>
-            가챠 티켓 <strong>{viewModel.tickets}</strong>장
+        <div className="planet-gacha-stage">
+          {latest === undefined ? (
+            <span aria-hidden="true" className="planet-unmet" />
+          ) : (
+            <PlanetChip
+              portraits={runtime.qualityLevel !== 'reducedBloom'}
+              size={84}
+              species={latest}
+            />
+          )}
+        </div>
+        <div className="planet-gacha-text">
+          <p className="planet-gacha-lead">
+            {latest === undefined ? '아직 만난 행성이 없어요' : `최근에 만난 ${latest.name}`}
           </p>
           <p className="planet-ticket-progress">
             다음 티켓까지 별 {viewModel.starsUntilNextTicket}개
           </p>
         </div>
-
-        <div className="planet-reveal-slot">
-          <p className="planet-reveal-placeholder">
-            티켓으로 새 행성을 뽑아보세요
-          </p>
-        </div>
-
         <button
           className="primary-action planet-pull-button"
           disabled={viewModel.tickets < 1}
@@ -170,6 +175,10 @@ export function PlanetCodexPanel({ store }: PlanetCodexPanelProps) {
         >
           {viewModel.tickets < 1 ? '티켓이 없어요' : '행성 뽑기'}
         </button>
+        <p className="planet-ticket-count">
+          <span className="ticket-icon"><TicketIcon size={15} /></span>
+          가챠 티켓 <strong>{viewModel.tickets}</strong>장
+        </p>
         {error !== null && (
           <p className="planet-gacha-error" role="alert">
             {error}
@@ -183,7 +192,7 @@ export function PlanetCodexPanel({ store }: PlanetCodexPanelProps) {
             key={entry.species.id}
             className={`stagger-in planet-dex-cell${entry.owned ? ' is-owned' : ' is-locked'}`}
             style={{
-              ...(entry.owned ? { borderColor: RARITY_COLORS[entry.species.rarity] } : {}),
+              '--rarity': RARITY_COLORS[entry.species.rarity],
               '--stagger-i': Math.min(index, 12),
             } as CSSProperties}
           >

@@ -314,7 +314,7 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
 
   return (
     <section className="add-work-panel" aria-labelledby="add-work-heading">
-      <h2 id="add-work-heading">작품 추가</h2>
+      <h2 id="add-work-heading">오늘 본 이야기</h2>
       <form className="add-work-form" noValidate onSubmit={handleSubmit}>
         <div className="form-field work-title-field">
           <label htmlFor="work-title">제목</label>

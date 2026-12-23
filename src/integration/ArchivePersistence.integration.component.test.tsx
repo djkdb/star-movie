@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useStore } from 'zustand';
 
 import { bootstrapApplication } from '../bootstrap';
+import { BlackholeArchive } from '../components/BlackholeArchive';
+import { ConstellationShelf } from '../components/ConstellationShelf';
 import { HUD } from '../components/HUD';
 import { ListView } from '../components/ListView';
 import { ToastRegion } from '../components/ToastRegion';
@@ -234,6 +236,8 @@ describe('Zustand and persistence atomic integration', () => {
       <>
         <HUD store={store} />
         <ListView store={store} />
+        <ConstellationShelf store={store} />
+        <BlackholeArchive store={store} />
         <SceneArchiveProjection store={store} />
       </>,
     );
@@ -286,7 +290,7 @@ describe('Zustand and persistence atomic integration', () => {
     });
     expect(screen.getByText('1', { selector: 'dd' })).toBeInTheDocument();
     expect(within(activeWorkSection()).queryByText('Interstellar')).not.toBeInTheDocument();
-    expect(screen.getByText('Interstellar', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText('Interstellar', { selector: 'h4' })).toBeInTheDocument();
     expect(screen.getByTestId('scene-archive-content')).toHaveTextContent('Arrival');
     expect(screen.queryByRole('button', { name: '시간의 항해자 (2)' })).not.toBeInTheDocument();
     expect(store.getState().persisted.blackholeArchive.map(({ id }) => id)).toEqual([firstId]);

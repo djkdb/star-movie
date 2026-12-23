@@ -10,6 +10,7 @@ import { FakeClock, FakeLocalStorageAdapter } from '../test/providers';
 import { AchievementPanel } from './AchievementPanel';
 import { GenreFilter } from './GenreFilter';
 import { HUD } from './HUD';
+import { ArchivePanel } from './ArchivePanel';
 import { ListView } from './ListView';
 import { ToastRegion } from './ToastRegion';
 
@@ -227,63 +228,57 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     expect(dramaButton).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('R7.1-R7.10 R10.6-R10.8 R12.7-R12.8 renders sections, filters immediately, and dispatches camera requests', async () => {
+  it('R7.1-R7.10 R10.6-R10.8 R12.7-R12.8 shelves everything, filters immediately, and dispatches camera requests', async () => {
     const { drama, store } = createHarness();
     const user = userEvent.setup();
-    render(<><GenreFilter store={store} /><ListView store={store} /></>);
+    render(<ArchivePanel store={store} />);
 
-    const drawer = document.getElementById('archive-list-drawer');
-    const drawerToggle = screen.getByRole('button', { name: '목록 열기' });
-    expect(drawer).toHaveAttribute('data-drawer-state', 'closed');
-    await user.click(drawerToggle);
-    expect(drawer).toHaveAttribute('data-drawer-state', 'open');
+    const works = () => screen.getByRole('tabpanel', { name: /^별/ });
+    expect(screen.getByRole('heading', { name: '하늘의 별 (2)' })).toBeInTheDocument();
 
-    const activeSection = screen.getByRole('heading', { name: '하늘의 별 (2)' }).closest('section');
-    expect(activeSection).not.toBeNull();
-    const activeButtons = within(activeSection!).getAllByRole('button');
-    expect(activeButtons[0]).toHaveTextContent('Drama High');
-    expect(screen.getByText('Archived Work')).toBeInTheDocument();
-    expect(screen.getByText('기억할 장면')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '드라마' }));
+    await user.click(within(works()).getByRole('button', { name: '드라마' }));
     expect(screen.getByRole('heading', { name: '하늘의 별 (1)' })).toBeInTheDocument();
     expect(screen.queryByText('SF Low')).not.toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('heading', { name: '하늘의 별 (1)' }).closest('section')!)
-      .getByRole('button'));
+    await user.click(within(works()).getByRole('button', { name: /Drama High/ }));
     expect(store.getState().runtime.pendingCameraRequest).toEqual({
       type: 'star',
       starId: drama.id,
     });
 
+    await user.type(screen.getByLabelText('검색'), 'missing');
+    expect(screen.getByText('그런 별은 아직 하늘에 없어요')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: '별자리 1' }));
     await user.click(screen.getByRole('button', { name: '둘의 별자리 (2)' }));
     expect(store.getState().runtime.pendingCameraRequest).toEqual({
       type: 'constellation',
       constellationId: '00000000-0000-4000-8000-000000000100',
     });
 
-    await user.type(screen.getByLabelText('검색'), 'missing');
-    expect(screen.getByText('그런 별은 아직 하늘에 없어요')).toBeInTheDocument();
-
+    await user.click(screen.getByRole('tab', { name: '블랙홀 1' }));
+    const fallen = screen.getByRole('tabpanel', { name: /^블랙홀/ });
+    expect(within(fallen).getByRole('heading', { name: 'Archived Work' })).toBeInTheDocument();
+    expect(within(fallen).getByText('기억할 장면')).toBeInTheDocument();
     act(() => {
       store.setState((state) => ({
         persisted: { ...state.persisted, blackholeArchive: [] },
       }));
     });
-    expect(screen.getByText('블랙홀은 아직 비어 있어요')).toBeInTheDocument();
+    expect(within(fallen).getByText('블랙홀은 아직 비어 있어요')).toBeInTheDocument();
   });
 
-  it('R7.9 supports drawer, search empty state, sorting, and work focus by keyboard', async () => {
+  it('R7.9 supports shelves, search, ordering, and work focus by keyboard', async () => {
     const { drama, store } = createHarness();
     const user = userEvent.setup();
-    render(<ListView store={store} />);
+    render(<ArchivePanel store={store} />);
 
     await user.tab();
-    const drawerToggle = screen.getByRole('button', { name: '목록 열기' });
-    expect(drawerToggle).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(drawerToggle).toHaveAccessibleName('목록 닫기');
-    expect(drawerToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('tab', { name: '별 2' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: '별자리 1' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: '별자리 1' })).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Home}');
 
     await user.tab();
     const search = screen.getByRole('searchbox', { name: '검색' });
@@ -293,23 +288,39 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
 
     await user.clear(search);
     await user.tab();
-    const sort = screen.getByRole('combobox', { name: '정렬' });
-    expect(sort).toHaveFocus();
-    await user.keyboard('{ArrowDown}');
-    expect(sort).toHaveValue('latest');
+    expect(screen.getByRole('radio', { name: '날짜' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: '별점' })).toBeChecked();
+    expect(screen.getByRole('heading', { name: '별 5개 1편' })).toBeInTheDocument();
 
-    const activeSection = screen.getByRole('heading', { name: '하늘의 별 (2)' }).closest('section');
-    expect(activeSection).not.toBeNull();
-    const firstWork = within(activeSection!).getAllByRole('button')[0];
-    await user.tab();
-    expect(firstWork).toHaveFocus();
-    expect(firstWork).toHaveTextContent('Drama High');
+    const firstWork = screen.getByRole('button', { name: /Drama High/ });
+    firstWork.focus();
     await user.keyboard('{Enter}');
     expect(store.getState().runtime.pendingCameraRequest).toEqual({
       type: 'star',
       starId: drama.id,
     });
   });
+
+  it('opens at the month that was tapped, however far down it is', () => {
+    const { store } = createHarness();
+    act(() => {
+      store.setState((state) => ({
+        persisted: {
+          ...state.persisted,
+          stars: Array.from({ length: 40 }, (_, index) => createStar(index + 10, {
+            title: `Night ${index}`,
+            watchedDate: `2025-${String((index % 10) + 1).padStart(2, '0')}-15`,
+          })),
+        },
+      }));
+      store.getState().commands.showArchive({ shelf: 'stars', index: 'date', jumpTo: '2025-02' });
+    });
+    render(<ArchivePanel store={store} />);
+    // February is the ninth month down; it has to have been unfolded to exist.
+    expect(screen.getByRole('heading', { name: '2월 4편' })).toBeInTheDocument();
+  });
+
   it('pages a long archive instead of rendering every row at once', async () => {
     // Forty-two works rendered in full made the panel roughly six screens
     // tall, which put 별자리 만들기 and 보고 싶은 작품 — the sections after the
@@ -327,9 +338,7 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
     const user = userEvent.setup();
     render(<ListView store={store} />);
 
-    const rows = () => within(
-      screen.getByRole('heading', { name: '하늘의 별 (42)' }).closest('section')!,
-    ).getAllByRole('button').filter((button) => button.className !== 'section-more');
+    const rows = () => screen.getAllByRole('button', { name: /Long Work/ });
 
     expect(rows()).toHaveLength(12);
     const more = screen.getByRole('button', { name: '30편 더 보기' });

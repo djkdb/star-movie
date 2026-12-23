@@ -14,6 +14,17 @@ function wasDismissed(): boolean {
   }
 }
 
+const TOUCH_MOVES = [
+  ['한 손가락', '돌려 보기'],
+  ['두 손가락', '다가가고 물러나기'],
+  ['별 누르기', '그날의 기록 보기'],
+] as const;
+const POINTER_MOVES = [
+  ['드래그', '돌려 보기'],
+  ['휠', '다가가고 물러나기'],
+  ['별 클릭', '그날의 기록 보기'],
+] as const;
+
 /**
  * A one-time welcome note: how to move through the sky, and — while the
  * universe is still empty — where the first star is born. Dismissed once,
@@ -41,11 +52,14 @@ export function GestureGuide({ store }: { store: ArchiveStoreApi }) {
 
   return (
     <section aria-label="시작 안내" className="gesture-guide">
-      <p className="gesture-guide-moves">
-        {coarsePointer
-          ? '한 손가락으로 회전 · 두 손가락으로 확대와 이동 · 별을 눌러 이야기 보기'
-          : '드래그로 회전 · 휠로 확대 · 별을 클릭해 이야기 보기'}
-      </p>
+      <dl className="gesture-guide-moves">
+        {(coarsePointer ? TOUCH_MOVES : POINTER_MOVES).map(([gesture, result]) => (
+          <div key={gesture}>
+            <dt>{gesture}</dt>
+            <dd>{result}</dd>
+          </div>
+        ))}
+      </dl>
       {(!hasRegistration || starCount === 0) && (
         <>
           <p className="gesture-guide-cta">첫 작품을 기록하면 하늘에 별 하나가 떠올라요.</p>

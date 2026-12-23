@@ -62,11 +62,11 @@ export function ConstellationControls({ store }: ConstellationControlsProps) {
   };
 
   return (
-    <section className="constellation-controls glass-panel" aria-labelledby="constellation-controls-heading">
-      <div className="panel-heading-row">
-        <div>
-          <p className="eyebrow">CONSTELLATIONS</p>
-          <h2 id="constellation-controls-heading">별자리 만들기</h2>
+    <section className="constellation-controls" aria-labelledby="constellation-controls-heading">
+      <div className="constellation-start">
+        <div className="fallen-heading">
+          <h3 id="constellation-controls-heading">별자리 만들기</h3>
+          <p>이어 보고 싶은 작품을 고른 순서대로 선으로 이어요.</p>
         </div>
         {!draft.active && (
           <button
@@ -87,7 +87,7 @@ export function ConstellationControls({ store }: ConstellationControlsProps) {
         <div className="constellation-draft-status" role="status">
           <strong>연결 모드</strong>
           <span>{draft.starIds.length}/200개 작품 선택</span>
-          <p>3D 공간 또는 작품 DOM 탐색에서 작품을 원하는 순서대로 선택하세요.</p>
+          <p>하늘에서 별을 원하는 순서대로 눌러 주세요.</p>
           {draft.error !== null && draft.phase === 'selecting' && (
             <p className="field-error" role="alert">{draft.error}</p>
           )}

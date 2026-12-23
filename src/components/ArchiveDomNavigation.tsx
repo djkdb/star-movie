@@ -40,9 +40,9 @@ export function ArchiveDomNavigation({ store }: ArchiveDomNavigationProps) {
   return (
     <div className="archive-dom-navigation" id="archive-dom-navigation" tabIndex={-1}>
       <section aria-labelledby="active-work-navigation-heading" className="navigation-panel">
-        <h2 id="active-work-navigation-heading">작품 DOM 탐색</h2>
+        <h2 id="active-work-navigation-heading">작품</h2>
         <p className="navigation-description" id="active-work-navigation-description">
-          3D Canvas 없이도 작품을 선택하고 상세 보기, 별자리 연결, 삭제 및 블랙홀 이동을 실행할 수 있습니다.
+          3D 화면을 보지 않고도 작품을 열고, 별자리로 잇고, 블랙홀로 보낼 수 있어요.
         </p>
         {draft.active && (
           <p aria-live="polite" className="constellation-operation-status">
@@ -83,7 +83,7 @@ export function ArchiveDomNavigation({ store }: ArchiveDomNavigationProps) {
       </section>
 
       <section aria-labelledby="constellation-navigation-heading" className="navigation-panel">
-        <h2 id="constellation-navigation-heading">별자리 DOM 탐색</h2>
+        <h2 id="constellation-navigation-heading">별자리</h2>
         {constellations.length === 0 ? (
           <p className="empty-state">등록된 별자리가 없습니다</p>
         ) : (

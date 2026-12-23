@@ -8,9 +8,12 @@ import {
 import { useStore } from 'zustand';
 
 import { RATING_GLOW_COLORS } from '../domain/ratingGlow';
+import { formatSkyCoordinates } from '../domain/skyCoordinates';
 import { formatWatchedDate, formatWatchedDistance } from '../domain/watchedDateText';
+import { GENRE_STAR_HUES } from '../scene/starVisualModel';
 import { posterUrl } from '../services/tmdbClient';
 import { exportStarCard } from '../share/starCardExporter';
+import { selectNeighbours } from '../store/archiveIndex';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
@@ -24,7 +27,16 @@ import {
   NO_REVIEW_TEXT,
   SOFT_DELETE_DESCRIPTION,
 } from './copy';
-import { SparkleIcon } from './icons';
+import {
+  BlackholeIcon,
+  ChevronIcon,
+  CloseIcon,
+  ConstellationIcon,
+  PencilIcon,
+  ReplayIcon,
+  ShareIcon,
+} from './icons';
+import { WorkEditForm } from './WorkEditForm';
 
 type DeleteMode = 'hard' | 'soft';
 
@@ -53,14 +65,21 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
   const star = useStore(store, (state) =>
     state.persisted.stars.find(({ id }) => id === state.runtime.selectedStarId),
   );
+  const stars = useStore(store, (state) => state.persisted.stars);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [editing, setEditing] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [posterLightboxOpen, setPosterLightboxOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState<CSSProperties>({});
   const closeCard = () => {
     if (star !== undefined) clearSelection(store, star.id);
   };
-  const focusTrap = useModalFocusTrap<HTMLElement>(star !== undefined, closeCard, closeRef);
+  // Escape steps back one thing at a time: out of the writing, then the card.
+  const stepBack = () => {
+    if (editing) setEditing(false);
+    else closeCard();
+  };
+  const focusTrap = useModalFocusTrap<HTMLElement>(star !== undefined, stepBack, closeRef);
 
   useLayoutEffect(() => {
     if (star === undefined) return;
@@ -101,7 +120,7 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
       window.removeEventListener('resize', updateLayout);
       resizeObserver?.disconnect();
     };
-  }, [anchor?.x, anchor?.y, focusTrap.containerRef, star]);
+  }, [anchor?.x, anchor?.y, editing, focusTrap.containerRef, star]);
 
   useEffect(() => {
     if (star === undefined) return;
@@ -119,6 +138,12 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
         setPosterLightboxOpen(false);
         return;
       }
+      // Out of the writing first, so one key never throws a half-written
+      // review away together with the card.
+      if (editing) {
+        setEditing(false);
+        return;
+      }
       clearSelection(store, star.id);
     };
 
@@ -128,7 +153,11 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [focusTrap.containerRef, pendingDelete, posterLightboxOpen, star, store]);
+  }, [editing, focusTrap.containerRef, pendingDelete, posterLightboxOpen, star, store]);
+
+  useEffect(() => {
+    setEditing(false);
+  }, [selectedStarId]);
 
   if (star === undefined || selectedStarId === null) return null;
 
@@ -149,9 +178,18 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
   };
 
   const distance = formatWatchedDistance(star.watchedDate, new Date());
+  const { earlier, later } = selectNeighbours(stars, star.id);
+  const flyTo = (starId: string) => {
+    setEditing(false);
+    store.getState().commands.requestCameraFocus({ type: 'star', starId });
+    store.setState((state) => ({ runtime: { ...state.runtime, selectedStarId: starId } }));
+  };
+  const rewatches = star.rewatchCount ?? 0;
+  const written = star.review.trim().length > 0;
 
   const glowStyle = {
     '--work-glow-color': RATING_GLOW_COLORS[star.rating],
+    '--hue': GENRE_STAR_HUES[star.genre],
   } as CSSProperties;
 
   const poster = posterUrl(star.posterPath, 'w342');
@@ -169,17 +207,21 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
     >
       <button
         aria-label="작품 카드 닫기"
-        className="card-close-button"
+        className="card-close-button is-icon"
         onClick={closeCard}
         ref={closeRef}
         type="button"
       >
-        닫기
+        <CloseIcon size={18} />
       </button>
-      {/* The eyebrow used to read SELECTED STAR — a label for the app's own
-          state, in a language this app is not written in. How long ago you
-          watched it is the thing you actually feel on opening an old star. */}
-      <p className="work-card-when">{distance ?? '내 하늘의 별'}</p>
+      {/* How long ago you watched it is the thing you actually feel on opening
+          an old star; beside it, where in the sky it has been since. */}
+      <p className="work-card-when">
+        <span>{distance ?? '내 하늘의 별'}</span>
+        <span aria-label="하늘에서의 자리" className="work-card-coordinates">
+          {formatSkyCoordinates(star.position)}
+        </span>
+      </p>
       <div className={poster !== null ? 'work-card-heading has-poster' : 'work-card-heading'}>
         {poster !== null && (
           <button
@@ -204,77 +246,115 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
           </div>
         </div>
       </div>
-      <dl className="work-card-details">
-        <div>
-          <dt>감독</dt>
-          <dd>{star.director}</dd>
-        </div>
-        <div>
-          <dt>본 날</dt>
-          <dd>
-            <time dateTime={star.watchedDate}>{formatWatchedDate(star.watchedDate)}</time>
-          </dd>
-        </div>
-        {star.watchedWith !== undefined && (
-          <div>
-            <dt>함께 본 사람</dt>
-            <dd>{star.watchedWith}</dd>
+
+      {editing ? (
+        <WorkEditForm key={star.id} onDone={() => setEditing(false)} star={star} store={store} />
+      ) : (
+        <>
+          {/* What was written that night is what the card is for, so it is set
+              as the largest thing on it rather than as the last table row. */}
+          {written ? (
+            <blockquote className="work-card-words">{star.review}</blockquote>
+          ) : (
+            <p className="work-card-words is-unwritten">
+              {NO_REVIEW_TEXT}
+              <button onClick={() => setEditing(true)} type="button">지금 적기</button>
+            </p>
+          )}
+          <dl className="work-card-details">
+            <div>
+              <dt>감독</dt>
+              <dd>{star.director}</dd>
+            </div>
+            <div>
+              <dt>본 날</dt>
+              <dd>
+                <time dateTime={star.watchedDate}>{formatWatchedDate(star.watchedDate)}</time>
+              </dd>
+            </div>
+            {star.watchedWith !== undefined && (
+              <div>
+                <dt>함께 본 사람</dt>
+                <dd>{star.watchedWith}</dd>
+              </div>
+            )}
+            {star.emotion !== undefined && (
+              <div>
+                <dt>그날의 감정</dt>
+                <dd>{star.emotion}</dd>
+              </div>
+            )}
+            {rewatches > 0 && (
+              <div>
+                <dt>다시 보기</dt>
+                <dd>
+                  {star.rewatchedOn === undefined
+                    ? `${rewatches}번`
+                    : `${rewatches}번 · 마지막은 ${formatWatchedDate(star.rewatchedOn.at(-1)!)}`}
+                </dd>
+              </div>
+            )}
+          </dl>
+          <div className="work-card-actions">
+            <button
+              onClick={() => store.getState().commands.startConstellationDraft(star.id)}
+              type="button"
+            >
+              <ConstellationIcon size={20} />
+              <span>별자리에 묶기</span>
+            </button>
+            <button
+              onClick={() => store.getState().commands.markRewatched(star.id)}
+              type="button"
+            >
+              <ReplayIcon size={20} />
+              <span>다시 봤어요</span>
+            </button>
+            <button onClick={() => setEditing(true)} type="button">
+              <PencilIcon size={20} />
+              <span>기록 고치기</span>
+            </button>
+            <button onClick={() => { void exportStarCard(star); }} type="button">
+              <ShareIcon size={20} />
+              <span>카드로 공유</span>
+            </button>
           </div>
-        )}
-        {star.emotion !== undefined && (
-          <div>
-            <dt>그날의 감정</dt>
-            <dd><span className="emotion-tag">{star.emotion}</span></dd>
+          {(earlier !== null || later !== null) && (
+            <nav aria-label="앞뒤로 본 작품" className="work-card-neighbours">
+              {earlier === null ? <span /> : (
+                <button
+                  aria-label={`그 전에 본 작품, ${earlier.title}`}
+                  onClick={() => flyTo(earlier.id)}
+                  type="button"
+                >
+                  <ChevronIcon direction="left" size={16} />
+                  <span><small>그 전에</small><b>{earlier.title}</b></span>
+                </button>
+              )}
+              {later === null ? <span /> : (
+                <button
+                  aria-label={`그다음에 본 작품, ${later.title}`}
+                  className="is-later"
+                  onClick={() => flyTo(later.id)}
+                  type="button"
+                >
+                  <span><small>그다음에</small><b>{later.title}</b></span>
+                  <ChevronIcon direction="right" size={16} />
+                </button>
+              )}
+            </nav>
+          )}
+          <div className="work-card-parting">
+            <button onClick={() => openDeleteConfirmation('soft')} type="button">
+              <BlackholeIcon size={16} />
+              블랙홀로 이동
+            </button>
+            <button className="is-danger" onClick={() => openDeleteConfirmation('hard')} type="button">
+              작품 영구 삭제
+            </button>
           </div>
-        )}
-        <div className="work-card-review">
-          <dt>감상평</dt>
-          <dd className={star.review.length === 0 ? 'is-unwritten' : undefined}>
-            {star.review.length === 0 ? NO_REVIEW_TEXT : star.review}
-          </dd>
-        </div>
-      </dl>
-      <div className="work-card-actions">
-        <button
-          className="primary-action"
-          onClick={() => store.getState().commands.startConstellationDraft(star.id)}
-          type="button"
-        >
-          별자리에 묶기
-        </button>
-        <button
-          className="secondary-action"
-          onClick={() => { void exportStarCard(star); }}
-          type="button"
-        >
-          카드로 공유
-        </button>
-        <button
-          className="secondary-action"
-          onClick={() => store.getState().commands.markRewatched(star.id)}
-          type="button"
-        >
-          {(star.rewatchCount ?? 0) > 0 ? (
-            <>
-              다시 봤어요 <SparkleIcon size={14} /> {star.rewatchCount}회
-            </>
-          ) : '다시 봤어요'}
-        </button>
-        <button
-          className="secondary-action"
-          onClick={() => openDeleteConfirmation('soft')}
-          type="button"
-        >
-          블랙홀로 이동
-        </button>
-        <button
-          className="danger-action"
-          onClick={() => openDeleteConfirmation('hard')}
-          type="button"
-        >
-          작품 영구 삭제
-        </button>
-      </div>
+        </>
+      )}
 
       {posterLightboxOpen && poster !== null && (
         <div

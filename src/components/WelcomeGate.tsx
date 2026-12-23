@@ -59,8 +59,8 @@ export function WelcomeGate({ store, gateway: injected }: WelcomeGateProps) {
     rememberChoice(choice);
     setVisible(false);
     if (choice === 'account') {
-      // The sign-in form lives in the overview panel; open it for them.
-      store.getState().commands.requestPanelOpen('overview');
+      // The sign-in form lives in the settings panel; open it for them.
+      store.getState().commands.requestPanelOpen('settings');
     }
   };
 

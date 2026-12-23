@@ -14,10 +14,14 @@ async function openAllPanels(page: Page): Promise<void> {
     'shell-panel-list',
     'shell-panel-add',
     'shell-panel-codex',
+    'shell-panel-settings',
     'shell-panel-navigation',
   ];
   for (const id of ids) {
-    await page.click(`button[aria-controls="${id}"]`);
+    const button = page.locator(`button[aria-controls="${id}"]`);
+    // The last one is only there for a keyboard, so it is reached with one.
+    if (id === 'shell-panel-navigation') await button.press('Enter');
+    else await button.click();
     await page.waitForTimeout(250);
   }
 }
@@ -61,6 +65,8 @@ test.describe('design system', () => {
           // SVG marks are drawn shapes, not type — their font-size renders
           // nothing and would count as a phantom step on the scale.
           .filter((el) => !(el instanceof SVGElement) && el.closest('svg') === null)
+          // Neither is text that only a screen reader ever meets.
+          .filter((el) => el.closest('.visually-hidden') === null)
           .filter((el) => el.children.length === 0 && el.textContent?.trim() && el.getBoundingClientRect().width > 0)
           .map((el) => getComputedStyle(el).fontSize),
       )].sort(),

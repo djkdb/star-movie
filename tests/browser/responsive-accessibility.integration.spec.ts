@@ -19,23 +19,23 @@ const VIEWPORT_MATRIX: readonly ViewportCase[] = [
 ];
 
 /**
- * The dock stays short: the daily loop, the 행성 도감 headline feature, and the
- * DOM fallback. Supporting surfaces (별자리 만들기, 보고 싶은 작품) are sections
- * inside the panel they act on rather than separate dock buttons.
+ * Four places, one invitation, and the plain-text route through the archive,
+ * which is out of sight until a keyboard reaches it.
  */
 const PANEL_LABELS = [
-  '아카이브 현황',
-  '작품 목록 패널',
-  '작품 추가',
+  '돌아보기',
+  '아카이브',
+  '기록하기',
   '행성 도감',
-  '작품 DOM 탐색 패널',
+  '보관과 설정',
+  '글자로 작품 찾기',
 ] as const;
 
 type PanelLabel = (typeof PANEL_LABELS)[number];
 
 /** Opens a shell panel through its dock button using keyboard activation. */
 async function openPanel(page: Page, label: PanelLabel): Promise<void> {
-  const dockButton = page.getByRole('button', { name: label });
+  const dockButton = page.getByRole('button', { name: label, exact: true });
   const expanded = await dockButton.getAttribute('aria-expanded');
   if (expanded === 'true') return;
   await activateWithKeyboard(page, dockButton);
@@ -43,7 +43,7 @@ async function openPanel(page: Page, label: PanelLabel): Promise<void> {
 }
 
 async function addWorkWithKeyboard(page: Page): Promise<void> {
-  await openPanel(page, '작품 추가');
+  await openPanel(page, '기록하기');
 
   const title = page.getByLabel('제목', { exact: true });
   await title.focus();
@@ -74,7 +74,7 @@ async function addWorkWithKeyboard(page: Page): Promise<void> {
   const watchedDate = page.getByLabel('감상일', { exact: true });
   await watchedDate.fill('2025-02-03');
 
-  const director = page.getByLabel('감독', { exact: true });
+  const director = page.getByRole('textbox', { name: '감독', exact: true });
   await director.focus();
   await director.pressSequentially('Keyboard Director');
 
@@ -104,7 +104,7 @@ test.describe('responsive browser acceptance', () => {
 
       // Every panel starts closed behind the dock.
       for (const label of PANEL_LABELS) {
-        const dockButton = page.getByRole('button', { name: label });
+        const dockButton = page.getByRole('button', { name: label, exact: true });
         await expect(dockButton).toBeVisible();
         await expect(dockButton).toHaveAttribute('aria-expanded', 'false');
       }
@@ -122,10 +122,10 @@ test.describe('responsive browser acceptance', () => {
       }
 
       // Panels open next to the dock and close again from the same control.
-      await openPanel(page, '작품 목록 패널');
+      await openPanel(page, '아카이브');
       await expect(page.getByRole('heading', { name: '하늘의 별 (2)' })).toBeVisible();
-      await activateWithKeyboard(page, page.getByRole('button', { name: '작품 목록 패널' }));
-      await expect(page.getByRole('button', { name: '작품 목록 패널' }))
+      await activateWithKeyboard(page, page.getByRole('button', { name: '아카이브', exact: true }));
+      await expect(page.getByRole('button', { name: '아카이브', exact: true }))
         .toHaveAttribute('aria-expanded', 'false');
     });
   }
@@ -134,15 +134,15 @@ test.describe('responsive browser acceptance', () => {
     await page.setViewportSize({ width: 767, height: 900 });
     await bootArchive(page);
 
-    await openPanel(page, '작품 목록 패널');
-    await expect(page.getByRole('region', { name: '작품 목록 패널' })).toBeVisible();
+    await openPanel(page, '아카이브');
+    await expect(page.getByRole('region', { name: '아카이브', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '하늘의 별 (2)' })).toBeVisible();
 
     await page.keyboard.press('Escape');
-    const dockButton = page.getByRole('button', { name: '작품 목록 패널' });
+    const dockButton = page.getByRole('button', { name: '아카이브', exact: true });
     await expect(dockButton).toHaveAttribute('aria-expanded', 'false');
     await expect(dockButton).toBeFocused();
-    await expect(page.getByRole('region', { name: '작품 목록 패널' })).toBeHidden();
+    await expect(page.getByRole('region', { name: '아카이브', exact: true })).toBeHidden();
   });
 
   test('R4.2-R4.4 R14.5-R14.9 contains a scrolling Card and preserves all state across the breakpoint', async ({ page }) => {
@@ -152,7 +152,7 @@ test.describe('responsive browser acceptance', () => {
     await page.setViewportSize({ width: 767, height: 320 });
     await bootArchive(page);
 
-    await openPanel(page, '작품 DOM 탐색 패널');
+    await openPanel(page, '글자로 작품 찾기');
     await activateWithKeyboard(page, page.getByRole('button', { name: 'Second Signal 상세 및 관리' }));
     const card = page.getByRole('complementary', { name: 'Second Signal' });
     await expect(card).toBeVisible();
@@ -176,29 +176,29 @@ test.describe('responsive browser acceptance', () => {
     expect(containment.left).toBeGreaterThanOrEqual(8);
     expect(containment.overflowY).toBe('auto');
 
-    await openPanel(page, '아카이브 현황');
+    await openPanel(page, '돌아보기');
     await activateWithKeyboard(page, page.getByRole('button', { name: 'SF', exact: true }));
     await activateWithKeyboard(page, card.getByRole('button', { name: '별자리에 묶기' }));
 
-    await openPanel(page, '아카이브 현황');
+    await openPanel(page, '돌아보기');
     await expect(page.getByRole('button', { name: 'SF', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await openPanel(page, '작품 목록 패널');
+    await openPanel(page, '아카이브');
     await expect(page.getByText('1/200개 작품 선택')).toBeVisible();
-    await openPanel(page, '작품 DOM 탐색 패널');
+    await openPanel(page, '글자로 작품 찾기');
     await expect(page.getByRole('button', { name: 'Second Signal 별자리 노드로 선택됨' })).toBeDisabled();
 
     // Crossing the breakpoint in both directions preserves every state slice.
     for (const width of [768, 767]) {
       await page.setViewportSize({ width, height: 700 });
       await expect(card).toBeVisible();
-      await openPanel(page, '아카이브 현황');
+      await openPanel(page, '돌아보기');
       await expect(page.getByRole('button', { name: 'SF', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await openPanel(page, '작품 목록 패널');
+      await openPanel(page, '아카이브');
       await expect(page.getByText('1/200개 작품 선택')).toBeVisible();
-      await openPanel(page, '작품 DOM 탐색 패널');
+      await openPanel(page, '글자로 작품 찾기');
       await expect(page.getByRole('button', { name: 'Second Signal 별자리 노드로 선택됨' })).toBeDisabled();
-      await openPanel(page, '작품 목록 패널');
-      await expect(page.getByRole('heading', { name: '하늘의 별 (2)' })).toBeVisible();
+      await openPanel(page, '아카이브');
+      await expect(page.getByRole('tab', { name: '별 2', exact: true })).toBeVisible();
     }
   });
 });
@@ -215,13 +215,17 @@ test.describe('accessible browser acceptance', () => {
       `${violation.id}: ${violation.help} (${violation.nodes.length} nodes)`
     )).join('\n')).toEqual([]);
 
-    await openPanel(page, '작품 DOM 탐색 패널');
-    const openResults = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
-    expect(openResults.violations, openResults.violations.map((violation) => (
-      `${violation.id}: ${violation.help} (${violation.nodes.length} nodes)`
-    )).join('\n')).toEqual([]);
+    for (const label of PANEL_LABELS) {
+      await openPanel(page, label);
+      // Rows fade in; a contrast check mid-fade measures the fade.
+      await page.waitForTimeout(1_200);
+      const openResults = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(openResults.violations, openResults.violations.map((violation) => (
+        `${label} — ${violation.id}: ${violation.help} (${violation.nodes.map(({ target }) => target.join(' ')).join(', ')})`
+      )).join('\n')).toEqual([]);
+    }
   });
 
   test('R4.2-R4.13 R6.9 R7.6 R10.7-R10.8 R12.6-R12.8 completes the archive journey with keyboard controls', async ({ page }) => {
@@ -233,18 +237,19 @@ test.describe('accessible browser acceptance', () => {
     test.setTimeout(360_000);
     await page.setViewportSize({ width: 1024, height: 900 });
     await bootArchive(page, { starCount: 1 });
+    const textRoute = page.getByRole('region', { name: '글자로 작품 찾기' });
 
     await addWorkWithKeyboard(page);
-    await openPanel(page, '작품 목록 패널');
+    await openPanel(page, '아카이브');
     await expect(page.getByRole('heading', { name: '하늘의 별 (2)' })).toBeVisible();
 
-    await openPanel(page, '작품 DOM 탐색 패널');
+    await openPanel(page, '글자로 작품 찾기');
     await activateWithKeyboard(page, page.getByRole('button', { name: 'Keyboard Odyssey 상세 및 관리' }));
     const card = page.getByRole('complementary', { name: 'Keyboard Odyssey' });
     await expect(card).toContainText('Keyboard Director');
     await expect(card).toContainText('5/5');
 
-    await openPanel(page, '아카이브 현황');
+    await openPanel(page, '돌아보기');
     const sfFilter = page.getByRole('button', { name: 'SF', exact: true });
     await activateWithKeyboard(page, sfFilter);
     await expect(sfFilter).toHaveAttribute('aria-pressed', 'true');
@@ -254,22 +259,23 @@ test.describe('accessible browser acceptance', () => {
     const softDeleteDialog = page.getByRole('dialog', { name: '블랙홀 이동 확인' });
     await expect(softDeleteDialog.getByText('영향받는 별자리가 없습니다.')).toBeVisible();
     await activateWithKeyboard(page, softDeleteDialog.getByRole('button', { name: '블랙홀 이동 실행' }));
-    await openPanel(page, '작품 목록 패널');
+    await openPanel(page, '아카이브');
     await expect(page.getByRole('heading', { name: '하늘의 별 (1)' })).toBeVisible();
-    await openPanel(page, '작품 DOM 탐색 패널');
-    await expect(page.getByLabel('보관 작품 1개')).toBeVisible();
+    await openPanel(page, '글자로 작품 찾기');
+    await expect(textRoute.getByText('보관 작품 1개')).toBeAttached();
 
     await activateWithKeyboard(page, page.getByRole('button', { name: 'Keyboard Odyssey 복원' }));
-    await expect(page.getByLabel('보관 작품 0개')).toBeVisible();
-    await openPanel(page, '작품 목록 패널');
+    await expect(textRoute.getByText('보관 작품 0개')).toBeAttached();
+    await openPanel(page, '아카이브');
     await expect(page.getByRole('heading', { name: '하늘의 별 (2)' })).toBeVisible();
 
-    await openPanel(page, '작품 목록 패널');
+    await openPanel(page, '아카이브');
+    await activateWithKeyboard(page, page.getByRole('tab', { name: /^별자리/ }));
     await activateWithKeyboard(page, page.getByRole('button', { name: '수동으로 만들기' }));
-    await openPanel(page, '작품 DOM 탐색 패널');
+    await openPanel(page, '글자로 작품 찾기');
     await activateWithKeyboard(page, page.getByRole('button', { name: 'Seed Voyage 별자리 노드로 선택' }));
     await activateWithKeyboard(page, page.getByRole('button', { name: 'Keyboard Odyssey 별자리 노드로 선택' }));
-    await openPanel(page, '작품 목록 패널');
+    await openPanel(page, '아카이브');
     await activateWithKeyboard(page, page.getByRole('button', { name: '선택 완료' }));
 
     const constellationName = page.getByLabel('이름 (최대 30자)');
@@ -278,7 +284,7 @@ test.describe('accessible browser acceptance', () => {
     await activateWithKeyboard(page, page.getByRole('button', { name: '별자리 생성' }));
     await expect(page.getByText('별자리를 이었어요.')).toBeVisible();
 
-    await openPanel(page, '작품 DOM 탐색 패널');
+    await openPanel(page, '글자로 작품 찾기');
     const constellation = page.getByRole('button', { name: 'Keyboard Route (2개 작품)' });
     await expect(constellation).toBeEnabled();
     await activateWithKeyboard(page, constellation);
@@ -290,11 +296,11 @@ test.describe('accessible browser acceptance', () => {
     await expect(hardDeleteDialog.getByText('Keyboard Route')).toBeVisible();
     await activateWithKeyboard(page, hardDeleteDialog.getByRole('button', { name: '영구 삭제 실행' }));
 
-    await openPanel(page, '작품 목록 패널');
-    await expect(page.getByRole('heading', { name: '하늘의 별 (1)' })).toBeVisible();
-    await openPanel(page, '작품 DOM 탐색 패널');
+    await openPanel(page, '아카이브');
+    await expect(page.getByRole('tab', { name: '별 1', exact: true })).toBeVisible();
+    await openPanel(page, '글자로 작품 찾기');
     await expect(page.getByRole('button', { name: 'Keyboard Odyssey 상세 및 관리' })).toHaveCount(0);
-    await expect(page.getByLabel('보관 작품 0개')).toBeVisible();
+    await expect(textRoute.getByText('보관 작품 0개')).toBeAttached();
     await expect(page.getByRole('button', { name: 'Keyboard Route (1개 작품)' })).toBeDisabled();
     await expect(page.getByText('별이 2개 이상 있어야 이을 수 있어요')).toBeVisible();
   });
