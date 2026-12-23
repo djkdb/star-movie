@@ -92,14 +92,3 @@ export function sampleConstellationLinePoints(
     ];
   });
 }
-
-/** Resolves the current draft against active works and suppresses one-node previews. */
-export function createConstellationDraftPreviewPoints(
-  draftStarIds: readonly string[],
-  stars: readonly Star[],
-): LinePoint[] {
-  const starsById = new Map(stars.map((star) => [star.id, star]));
-  const points = findActiveStarsInOrder(draftStarIds, starsById)
-    .map(({ position }) => toPoint(position));
-  return points.length >= 2 ? points : [];
-}

@@ -1,6 +1,9 @@
 import type { RuntimeEvent, Vec3 } from '../domain/models';
 import type { StarDragPayload } from './starVisualModel';
 
+/** Where the black hole hangs in the sky, and so where anything sent to it goes. */
+export const SKY_BLACKHOLE_CENTER: Vec3 = Object.freeze({ x: -140, y: 230, z: -640 });
+
 export const BLACKHOLE_POSITION: Vec3 = Object.freeze({ x: 0, y: -18, z: -25 });
 export const BLACKHOLE_CORE_RADIUS = 3;
 export const BLACKHOLE_DISK_INNER_RADIUS = 3.4;

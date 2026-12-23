@@ -83,3 +83,47 @@ describe('ConstellationRenderer disposal safety', () => {
     await renderer.unmount();
   });
 });
+
+describe('joining stars', () => {
+  const view = (starIds: string[], constellations = CONSTELLATIONS) => (
+    <VisibilityClock>
+      <ConstellationRenderer
+        constellations={constellations}
+        draft={{ ...IDLE_DRAFT, active: starIds.length > 0, starIds }}
+        reducedMotion={false}
+        stars={STARS}
+      />
+    </VisibilityClock>
+  );
+  type Lit = { material: { uniforms: { uLit: { value: number }; uTotal: { value: number } } } };
+
+  it('R9.2 sends light between stars only once two that exist have been picked', async () => {
+    const renderer = await ReactThreeTestRenderer.create(view([STARS[0]!.id]));
+    const drafts = () => renderer.scene.findAll(
+      (node) => node.props.name === 'constellation-draft-preview',
+    );
+    expect(drafts()).toHaveLength(0);
+    await renderer.update(view([STARS[0]!.id, 'missing']));
+    expect(drafts()).toHaveLength(0);
+    await renderer.update(view([STARS[0]!.id, STARS[1]!.id]));
+    expect(drafts()).toHaveLength(1);
+    await renderer.unmount();
+  });
+
+  it('runs light down a new constellation, but not one that was already there', async () => {
+    const renderer = await ReactThreeTestRenderer.create(view([]));
+    const lit = () => renderer.scene
+      .findAll((node) => (node.instance as { name?: string }).name === 'constellation-light')
+      .map((node) => (node.instance as unknown as Lit).material.uniforms);
+    await renderer.advanceFrames(1, 0.1);
+    expect(lit()[0]!.uLit.value).toBeGreaterThan(lit()[0]!.uTotal.value);
+
+    const joined = { ...CONSTELLATIONS[0]!, id: '20000000-0000-4000-8000-000000000002' };
+    await renderer.update(view([], [...CONSTELLATIONS, joined]));
+    await renderer.advanceFrames(3, 0.1);
+    const [old, fresh] = lit();
+    expect(old!.uLit.value).toBeGreaterThan(old!.uTotal.value);
+    expect(fresh!.uLit.value).toBeLessThan(fresh!.uTotal.value);
+    await renderer.unmount();
+  });
+});

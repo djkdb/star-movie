@@ -7,13 +7,13 @@ import type { Constellation, ConstellationDraft, Star } from '../domain/models';
 import {
   calculateConstellationLabelPosition,
   CONSTELLATION_NAME_FADE_SECONDS,
-  createConstellationDraftPreviewPoints,
   createConstellationLineViewModels,
   sampleConstellationLinePoints,
   type ConstellationLineViewModel,
 } from './constellationRendererModel';
 import { ConstellationLight, type ConstellationLightHandle } from './ConstellationLight';
 import { getStarInstancePhase } from './starRendererModel';
+import { getStarAppearance } from './starVisualModel';
 import { useThreeResourceTracking } from './threeResourceRegistry';
 import { useTapReveal } from './useTapReveal';
 import { useVisibleElapsedSeconds } from './VisibilityClock';
@@ -27,12 +27,15 @@ interface ActiveConstellationLineProps {
   line: ConstellationLineViewModel;
   activeStars: readonly Star[];
   reducedMotion: boolean;
+  /** When it was joined, if that was while we were watching. */
+  litSince: number | null;
 }
 
 function ActiveConstellationLine({
   line,
   activeStars,
   reducedMotion,
+  litSince,
 }: ActiveConstellationLineProps) {
   const pick = useTapReveal();
   const hovered = pick.revealedId !== null;
@@ -41,6 +44,7 @@ function ActiveConstellationLine({
   const mainLineRef = useRef<LineHandle | null>(null);
   const labelGroupRef = useRef<Group>(null);
   const elapsedVisibleSeconds = useVisibleElapsedSeconds();
+  const starColors = useMemo(() => activeStars.map(streamColor), [activeStars]);
   const phase = (getStarInstancePhase(line.id) / (Math.PI * 2)) % 1;
 
   const setMainRef = useCallback((node: LineHandle | null) => {
@@ -77,8 +81,9 @@ function ActiveConstellationLine({
         handle={lightRef}
         hovered={hovered}
         phase={phase}
+        litSince={litSince}
         reducedMotion={reducedMotion}
-        segments={line.points.length - 1}
+        starColors={starColors}
       />
       {/* Picking only: wider than anything drawn, and never drawn itself. */}
       <Line
@@ -119,6 +124,46 @@ function ActiveConstellationLine({
   );
 }
 
+/** The stream takes its colour from the stars it runs between. */
+function streamColor(star: Star): string {
+  return getStarAppearance(star.id, star.rating, star.genre, star.rewatchCount ?? 0).color;
+}
+
+/** The figure being joined: each star picked sends light on to the next. */
+function DraftStream({ stars, reducedMotion }: { stars: readonly Star[]; reducedMotion: boolean }) {
+  const elapsedVisibleSeconds = useVisibleElapsedSeconds();
+  const lightRef = useRef<ConstellationLightHandle | null>(null);
+  const starColors = useMemo(() => stars.map(streamColor), [stars]);
+  // Only the stretch to the star just picked is new.
+  const litSince = useMemo(
+    () => (stars.length === 0 ? null : elapsedVisibleSeconds.current),
+    [elapsedVisibleSeconds, stars.length],
+  );
+  useFrame(() => {
+    lightRef.current?.setPoints(
+      sampleConstellationLinePoints(stars, elapsedVisibleSeconds.current, reducedMotion),
+    );
+  });
+  return (
+    <group
+      name="constellation-draft-preview"
+      userData={{ archiveObjectType: 'constellation-draft-preview' }}
+    >
+      <ConstellationLight
+        color="#cfe0ff"
+        elapsed={elapsedVisibleSeconds}
+        handle={lightRef}
+        hovered
+        litSegments={stars.length - 2}
+        litSince={litSince}
+        phase={0.5}
+        reducedMotion={reducedMotion}
+        starColors={starColors}
+      />
+    </group>
+  );
+}
+
 export interface ConstellationRendererProps {
   stars: readonly Star[];
   constellations: readonly Constellation[];
@@ -140,19 +185,30 @@ export function ConstellationRenderer({
     () => new Map(stars.map((star) => [star.id, star] as const)),
     [stars],
   );
-  const previewPoints = useMemo(
-    () => draft.active
-      ? createConstellationDraftPreviewPoints(draft.starIds, stars)
-      : [],
-    [draft.active, draft.starIds, stars],
+  const draftStars = useMemo(
+    () => (draft.active ? draft.starIds.flatMap((id) => starsById.get(id) ?? []) : []),
+    [draft.active, draft.starIds, starsById],
   );
+  // Whatever is here on the first look has always been here. Joined after
+  // that, light has to run its length before it is a constellation.
+  const elapsedVisibleSeconds = useVisibleElapsedSeconds();
+  const joinedAt = useRef<Map<string, number | null> | null>(null);
+  const litSince = useMemo(() => {
+    const before = joinedAt.current;
+    const now = new Map(lines.map(({ id }) => [
+      id,
+      before === null ? null : before.has(id) ? before.get(id)! : elapsedVisibleSeconds.current,
+    ] as const));
+    joinedAt.current = now;
+    return now;
+  }, [elapsedVisibleSeconds, lines]);
 
   return (
     <group
       name="constellations"
       userData={{
         activeLineCount: lines.length,
-        draftPreviewVisible: previewPoints.length >= 2,
+        draftPreviewVisible: draftStars.length >= 2,
       }}
     >
       {lines.map((line) => (
@@ -163,23 +219,12 @@ export function ConstellationRenderer({
           })}
           key={line.id}
           line={line}
+          litSince={litSince.get(line.id) ?? null}
           reducedMotion={reducedMotion}
         />
       ))}
-      {previewPoints.length >= 2 && (
-        <Line
-          color="#ffffff"
-          dashed
-          dashScale={1.5}
-          gapSize={0.45}
-          lineWidth={2}
-          name="constellation-draft-preview"
-          opacity={0.8}
-          points={previewPoints}
-          transparent
-          toneMapped={false}
-          userData={{ archiveObjectType: 'constellation-draft-preview' }}
-        />
+      {draftStars.length >= 2 && (
+        <DraftStream key={draftStars[0]!.id} reducedMotion={reducedMotion} stars={draftStars} />
       )}
     </group>
   );

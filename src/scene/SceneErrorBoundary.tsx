@@ -30,7 +30,7 @@ export class SceneErrorBoundary extends Component<
     return (
       <div className="scene-error-fallback" role="alert">
         <h2>3D 우주를 표시할 수 없습니다</h2>
-        <p>작품 목록과 DOM 탐색에서 선택, 삭제, 블랙홀 이동 및 복원을 계속할 수 있습니다.</p>
+        <p>아카이브에서는 계속 기록을 보고, 고치고, 블랙홀로 보내거나 다시 꺼낼 수 있어요.</p>
         <div className="scene-error-actions">
           <a className="secondary-action" href={`#${this.props.navigationTargetId}`}>
             DOM 작품 탐색으로 이동

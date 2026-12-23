@@ -5,7 +5,6 @@ import {
   CONSTELLATION_HOVER_OPACITY,
   CONSTELLATION_IDLE_OPACITY,
   CONSTELLATION_NAME_FADE_SECONDS,
-  createConstellationDraftPreviewPoints,
   createConstellationLineViewModels,
 } from './constellationRendererModel';
 
@@ -49,16 +48,6 @@ describe('constellation renderer model', () => {
       activeStarIds: ['c', 'a', 'b'],
       points: [[9, 10, 11], [1, 2, 3], [5, 6, 7]],
     });
-  });
-
-  it('R9.2 renders draft points in click order only after two active selections', () => {
-    const stars = [star('a', 1), star('b', 5), star('c', 9)];
-
-    expect(createConstellationDraftPreviewPoints(['a'], stars)).toEqual([]);
-    expect(createConstellationDraftPreviewPoints(
-      ['c', 'missing', 'a', 'b'],
-      stars,
-    )).toEqual([[9, 10, 11], [1, 2, 3], [5, 6, 7]]);
   });
 
   it('R10.2-R10.5 exposes exact idle/hover opacity and name transition timing', () => {

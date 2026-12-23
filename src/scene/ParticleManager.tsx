@@ -17,7 +17,8 @@ import {
 import { useStore } from 'zustand';
 
 import type { ArchiveStoreApi } from '../store/archiveStore';
-import { BLACKHOLE_POSITION } from './blackholeModel';
+import { BLACKHOLE_SPIRAL_TURNS } from './blackholeModel';
+import { InfallStreak } from './InfallStreak';
 import { meteorIntervalScale } from './meteorShowerCalendar';
 import { getStarHaloTexture } from './starSpriteTextures';
 import {
@@ -1016,10 +1017,7 @@ interface EffectVisualProps {
 function EffectVisual({ controller, effect }: EffectVisualProps) {
   const groupRef = useRef<Group>(null);
   const elapsedRef = useRef(0);
-  const hasCore =
-    effect.kind === 'asteroid-impact' ||
-    effect.kind === 'blackhole-spiral' ||
-    effect.kind === 'restore-pulse';
+  const hasCore = effect.kind === 'asteroid-impact';
   const visualCount = effect.particleCount;
   const directions = useMemo(
     () => Array.from({ length: visualCount }, (_, index) => particleDirection(effect.seed, index)),
@@ -1050,40 +1048,22 @@ function EffectVisual({ controller, effect }: EffectVisualProps) {
     const group = groupRef.current;
     if (group === null) return;
 
-    if (effect.kind === 'blackhole-spiral') {
-      const angle = progress * Math.max(2, effect.rotations) * Math.PI * 2;
-      const baseX = effect.origin.x + (BLACKHOLE_POSITION.x - effect.origin.x) * progress;
-      const baseY = effect.origin.y + (BLACKHOLE_POSITION.y - effect.origin.y) * progress;
-      const baseZ = effect.origin.z + (BLACKHOLE_POSITION.z - effect.origin.z) * progress;
-      group.position.set(
-        baseX + Math.cos(angle) * 3 * remaining,
-        baseY + Math.sin(angle) * 3 * remaining,
-        baseZ,
+    group.position.set(effect.origin.x, effect.origin.y, effect.origin.z);
+    group.children.forEach((child, index) => {
+      if (child.name === 'effect-core') {
+        const scale = effect.scaleFrom + (effect.scaleTo - effect.scaleFrom) * progress;
+        child.scale.setScalar(Math.max(0.001, scale));
+        return;
+      }
+      const direction = directions[index];
+      if (direction === undefined) return;
+      const distance = progress * 8;
+      child.position.set(
+        direction[0] * distance,
+        direction[1] * distance,
+        direction[2] * distance,
       );
-      group.rotation.z = angle;
-      group.scale.setScalar(Math.max(0.001, remaining));
-    } else if (effect.kind === 'restore-pulse') {
-      group.position.set(effect.origin.x, effect.origin.y, effect.origin.z);
-      const scale = effect.scaleFrom + (effect.scaleTo - effect.scaleFrom) * progress;
-      group.scale.setScalar(Math.max(0.001, scale));
-    } else {
-      group.position.set(effect.origin.x, effect.origin.y, effect.origin.z);
-      group.children.forEach((child, index) => {
-        if (child.name === 'effect-core') {
-          const scale = effect.scaleFrom + (effect.scaleTo - effect.scaleFrom) * progress;
-          child.scale.setScalar(Math.max(0.001, scale));
-          return;
-        }
-        const direction = directions[index];
-        if (direction === undefined) return;
-        const distance = progress * 8;
-        child.position.set(
-          direction[0] * distance,
-          direction[1] * distance,
-          direction[2] * distance,
-        );
-      });
-    }
+    });
 
     group.traverse((object) => {
       if (!(object instanceof Mesh)) return;
@@ -1106,11 +1086,6 @@ function EffectVisual({ controller, effect }: EffectVisualProps) {
         <mesh
           key={`${effect.id}:particle:${index}`}
           name="effect-particle"
-          position={
-            effect.kind === 'blackhole-spiral'
-              ? [direction[0] * 2.5, direction[1] * 2.5, direction[2]]
-              : [0, 0, 0]
-          }
         >
           <sphereGeometry args={[effect.kind === 'asteroid-impact' ? 0.18 : 0.12, 6, 4]} />
           <meshBasicMaterial
@@ -1300,6 +1275,17 @@ export function ParticleManager({
         }
         if (effect.kind === 'meteor-shower' || effect.kind === 'background-meteor') {
           return <MeteorVisual controller={controller} effect={effect} key={effect.id} />;
+        }
+        if (effect.kind === 'blackhole-spiral' || effect.kind === 'restore-pulse') {
+          return (
+            <InfallStreak
+              durationSeconds={effect.durationSeconds}
+              key={effect.id}
+              origin={effect.origin}
+              returning={effect.kind === 'restore-pulse'}
+              turns={BLACKHOLE_SPIRAL_TURNS}
+            />
+          );
         }
         return <EffectVisual controller={controller} effect={effect} key={effect.id} />;
       })}

@@ -4,7 +4,7 @@ description: >-
   Tune the raymarched Gargantua black hole and other GLSL scene visuals
   (fireworks, galaxies, nebula) in the Asteron archive. Use when changing
   the look of the black hole disk/horizon/lensing, adjusting shader
-  constants in BlackholeRenderer.tsx / BackgroundBlackhole.tsx, or when a
+  constants in blackholeShaders.ts / BackgroundBlackhole.tsx, or when a
   visual change needs to be verified with a headless screenshot. Encodes
   the prototype-then-screenshot loop and the headless-Chromium gotchas that
   otherwise make WebGL scenes render black or frozen.
@@ -19,57 +19,49 @@ repeat. This skill captures the exact knobs and the headless-render traps.
 
 ## Where the shader lives
 
-- `src/scene/BlackholeRenderer.tsx` — the **source of truth**. Exports
-  `BLACKHOLE_RAYMARCH_FRAGMENT_SHADER` and `BLACKHOLE_VERTEX_SHADER`.
-- `src/scene/BackgroundBlackhole.tsx` — the decorative backdrop hole. Reuses
-  the same exported shader; recomputes disk-frame basis uniforms
-  (`uDiskX/uDiskN/uDiskZ`) from the camera each frame so framing stays
-  cinematic. Heavy — gated to the top two quality tiers.
-- `src/scene/blackholeModel.ts` (+ `.test.ts`) — pure math/uniform helpers.
+- `src/scene/blackholeShaders.ts` — the **source of truth**. One fragment
+  shader that follows real null geodesics, plus the shader that bakes the disk's
+  turbulence.
+- `src/scene/BackgroundBlackhole.tsx` — the one black hole in the sky: places
+  the quad (sized each frame to the sphere of bent light), builds the disk frame,
+  handles taps and drops, and times the flare when something falls in.
+- `src/scene/diskTexture.ts` — the turbulence, baked once: angle along x
+  (repeating), radius along y. Channels: streaks, threads, clouds, lanes.
+- `src/scene/BlackholeEmbers.tsx` — works in the archive, as comets round it.
+- `src/scene/InfallStreak.tsx` — the path a work takes in, and back out.
 
-## The knobs (current values, in the fragment shader)
+## The knobs
 
-All disk/horizon sizes are scaled by `sc` (the `uScale`-derived factor):
+Lengths are in Schwarzschild radii (`BLACKHOLE_RADIUS_PER_SCALE` converts).
 
 | Constant | Meaning | Current |
 |----------|---------|---------|
-| `RS`   | Schwarzschild horizon radius | `1.15 * sc` |
-| `DIN`  | Disk inner edge | `1.6 * sc` |
-| `DOUT` | Disk outer edge | `9.6 * sc` |
-| `RINGB`| Photon-ring impact band (halo shaping only) | `1.9 * sc` |
-| `LENS` | Gravitational bend strength (in `bend = RS²/r² · (1 + 1.15·RS/r) · STEP · LENS`) | tune with care |
-| `uGain`| Tone-map exposure uniform | `1` in `BlackholeRenderer`, `0.42` in `BackgroundBlackhole` |
-
-### Disk palette — `diskRamp(x)`
-White-hot inner → gold → orange → deep. This is where "make it more
-orange / less washed-out" lives. Reference target is Interstellar's
-Gargantua: a **clear yellow→orange gradient**, not a flat cream disk.
-Keep the inner hot point near `vec3(1.2, 1.08, 0.78)` and let it fall to a
-deep orange `~vec3(0.92, 0.27, 0.015)`.
-
-### Tone map (hue-preserving)
-```glsl
-vec3 hueKept = col * ((1.0 - exp(-lum * 1.5 * uGain)) / lum);
-vec3 clipped = vec3(1.0) - exp(-col * 1.5 * uGain);
-// final = mix(hueKept, clipped, 0.18)
-```
-**Why it matters:** per-channel exposure (`clipped` alone) desaturates the
-disk — orange collapses toward yellow at high brightness. The `hueKept`
-term preserves the ramp's hue; keep the mix low (~0.18). If the disk looks
-"washed cream", suspect this mix crept up or `uGain` is too high.
+| `BLACKHOLE_SHADOW_RADIUS` | Edge of the shadow. **Not a knob**: it is 1.5·√3 because light says so | `2.598` |
+| `BLACKHOLE_DISK_INNER` / `OUTER` | Where the gas starts and ends | `2.25` / `12.5` |
+| `BLACKHOLE_INFLUENCE` | Rays are straight outside this | `15.5` |
+| `thick` | Half-thickness of the gas; thicker reads as fog | `0.04 + 0.013·r` |
+| `weave` | Contrast of the filaments | high powers on purpose |
+| `heat` | Colour, through `heatColour` | falls as `r^-0.68` |
+| `power` | Brightness | falls as `r^-1.35` |
+| `g1` | Doppler and gravity; exponents set how lopsided the disk is | `0.85` colour, `1.45` light |
+| `DISK_TILT` / `DISK_ROLL` | How the disk leans toward the viewer | `0.12` / `-0.17` |
+| `uGain` | Exposure before the hue-preserving tone map | `0.95` |
 
 ## Lessons already paid for (do not re-learn)
 
-- **No painted photon ring.** The bright ring IS the lensed inner edge of
-  the disk wrapping over the top/bottom. A separately painted `bImpact`
-  ring reads as a detached white halo — it was removed. Shape the halo via
-  `RINGB` smoothstep only.
-- **Over-bending washes the sphere.** Cranking `LENS` too high smears the
-  whole disk into a bright fog around the horizon. Increase gradually.
-- **Shadow too fat?** Shrink `RS`, not the disk. The black center is the
-  horizon; `DIN` controls where light starts.
-- Background hole uses a **lower `uGain` (0.42)** and higher step count so
-  it stays subtle behind the foreground stars.
+- **Nothing is painted.** The arch over the shadow, the ring under it and the
+  hairline at its edge are all the same disk, bent. If one looks wrong, the
+  ray is wrong; do not draw over it.
+- **The shadow's edge is computed, not marched.** `smoothstep` on the impact
+  parameter against `SHADOW`. Taking it from which pixels got swallowed gives
+  stair-steps.
+- **The gas column is integrated across each step** (the `erf` pair), so the
+  slab does not band when the step count drops.
+- **`textureLod`, not `texture`.** Derivatives are undefined inside the march and
+  jump at the seam where the angle wraps.
+- **Two copies of the turbulence take turns** (`gas`). The inside laps the
+  outside, and any single pattern winds up into nothing within a minute.
+- Doppler at full physical strength leaves the far half of the disk black.
 
 ## Verifying a change with a screenshot (headless)
 
@@ -125,8 +117,7 @@ Save screenshots to the scratchpad dir, not the repo.
 
 ## Workflow checklist
 
-1. Identify the knob (table above) — change the **exported** shader in
-   `BlackholeRenderer.tsx` so both holes update.
+1. Identify the knob (table above) — change the shader in `blackholeShaders.ts`.
 2. `npm run dev`, screenshot with the two overrides above, compare to the
    reference the user gave.
 3. Iterate on ONE knob at a time; the interactions (lens × gain × ramp)

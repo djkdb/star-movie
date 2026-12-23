@@ -12,10 +12,8 @@ import {
   Vector3,
 } from 'three';
 
-import { BlackholeArchive } from '../components/BlackholeArchive';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SOFT_DELETE_DESCRIPTION } from '../components/copy';
-import { useModalFocusTrap } from '../components/useModalFocusTrap';
 import type {
   ArchivedStar,
   WatchlistEntry,
@@ -137,6 +135,20 @@ const BACKGROUND_GALAXIES: readonly {
   { color: '#b48cff', origin: [-547, -260, 459], radius: 78, seed: 0.71, tilt: [0.9, -0.4, 0.5] },
   { color: '#6fd3e8', origin: [539, -436, -311], radius: 86, seed: 0.44, tilt: [0.7, 0.9, -0.3] },
 ];
+
+/**
+ * Where to look while going through what fell in: the hole beside the panel on
+ * a wide screen, above it on a phone. Only the direction changes, so home is a
+ * glance away.
+ */
+const BLACKHOLE_POSE_WIDE: CameraPose = {
+  position: { x: 0, y: 0, z: 80 },
+  target: { x: 4.5, y: 9, z: 24 },
+};
+const BLACKHOLE_POSE_NARROW: CameraPose = {
+  position: { x: 0, y: 0, z: 80 },
+  target: { x: -11, y: -2.4, z: 24 },
+};
 
 export interface SceneArchiveContent {
   stars: readonly Star[];
@@ -644,18 +656,18 @@ export function SpaceCanvas({
   const cinematicTour = useStore(store, (state) => state.runtime.cinematicTour);
   const reducedMotion = usePrefersReducedMotion();
   const canvasRegionRef = useRef<HTMLElement>(null);
-  const archiveCloseRef = useRef<HTMLButtonElement>(null);
   const [activeDragPayload, setActiveDragPayload] = useState<StarDragPayload | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingBlackholeMove | null>(null);
-  const [isArchiveOpen, setArchiveOpen] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
-  const closeArchive = () => setArchiveOpen(false);
-  const archiveFocusTrap = useModalFocusTrap<HTMLDivElement>(
-    isArchiveOpen,
-    closeArchive,
-    archiveCloseRef,
-    canvasRegionRef,
-  );
+  // The archive is one place. Opening it from the hole turns to its shelf in
+  // the panel rather than raising a second, separate copy of the same list.
+  const openBlackholeShelf = useCallback(() => {
+    const { commands } = store.getState();
+    commands.showArchive({ shelf: 'blackhole' }, { open: true });
+    commands.requestCameraHome(
+      window.innerWidth < 768 ? BLACKHOLE_POSE_NARROW : BLACKHOLE_POSE_WIDE,
+    );
+  }, [store]);
   const viewModel = useMemo(
     () => createSpaceSceneViewModel(persisted, hasPersistedRegistration),
     [hasPersistedRegistration, persisted],
@@ -733,9 +745,9 @@ export function SpaceCanvas({
         <h2 className="visually-hidden" id="space-canvas-heading">3D 우주 아카이브</h2>
         <p className="visually-hidden" id="space-canvas-description">
           작품 별, 장르 은하, 별자리와 블랙홀을 시각화한 3D 영역입니다.
-          모든 기능은 작품 DOM 탐색에서도 사용할 수 있습니다.
+          모든 기능은 글자로 작품 찾기에서도 사용할 수 있습니다.
         </p>
-        <a className="canvas-dom-link" href="#archive-dom-navigation">작품 DOM 탐색으로 건너뛰기</a>
+        <a className="canvas-dom-link" href="#archive-dom-navigation">글자로 작품 찾기로 건너뛰기</a>
         <p aria-live="polite" className="visually-hidden">
           {reducedMotion ? '모션 감소 설정에 따라 3D 장면을 정적으로 표시합니다.' : '3D 장면 애니메이션이 활성화되었습니다.'}
         </p>
@@ -768,7 +780,7 @@ export function SpaceCanvas({
                   cinematicTourStartedAtMs={cinematicTour?.startedAtMs ?? null}
                   constellationDraft={constellationDraft}
                   onBlackholeDrop={requestBlackholeMove}
-                  onBlackholeOpen={() => setArchiveOpen(true)}
+                  onBlackholeOpen={openBlackholeShelf}
                   onStarDragEnd={endStarDrag}
                   onStarDragStart={startStarDrag}
                   pendingCameraRequest={pendingCameraRequest}
@@ -794,39 +806,6 @@ export function SpaceCanvas({
           onConfirm={confirmBlackholeMove}
           title="블랙홀 이동 확인"
         />
-      )}
-
-      {isArchiveOpen && (
-        <div
-          className="dialog-backdrop blackhole-archive-backdrop"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeArchive();
-          }}
-        >
-          <div
-            aria-labelledby="scene-blackhole-archive-heading"
-            aria-modal="true"
-            className="blackhole-archive-dialog"
-            onKeyDown={archiveFocusTrap.onKeyDown}
-            ref={archiveFocusTrap.containerRef}
-            role="dialog"
-            tabIndex={-1}
-          >
-            <button
-              aria-label="블랙홀 아카이브 닫기"
-              className="card-close-button"
-              onClick={closeArchive}
-              ref={archiveCloseRef}
-              type="button"
-            >
-              닫기
-            </button>
-            <BlackholeArchive
-              headingId="scene-blackhole-archive-heading"
-              store={store}
-            />
-          </div>
-        </div>
       )}
     </>
   );

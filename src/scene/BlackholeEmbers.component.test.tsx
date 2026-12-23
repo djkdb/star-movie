@@ -2,12 +2,13 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ArchivedStar } from '../domain/models';
-import { BlackholeRenderer } from './BlackholeRenderer';
+import { ArchivedEmberRing, EMBER_ORBIT_FLATTENING } from './BlackholeEmbers';
 import {
   EMBER_ORBIT_MAX_RADIUS,
   EMBER_ORBIT_MIN_RADIUS,
-  getBlackholeMassScale,
+  SKY_BLACKHOLE_CENTER,
 } from './blackholeModel';
+import { infallPoint } from './InfallStreak';
 import { VisibilityClock } from './VisibilityClock';
 
 function archivedWork(id: string, title: string): ArchivedStar {
@@ -27,8 +28,8 @@ function archivedWork(id: string, title: string): ArchivedStar {
   };
 }
 
-describe('BlackholeRenderer archive presence', () => {
-  it('orbits one genre-tinted ember per archived work and grows with mass', async () => {
+describe('black hole archive presence', () => {
+  it('orbits one genre-tinted ember per archived work', async () => {
     const works = [
       archivedWork('10000000-0000-4000-8000-000000000001', 'Moon'),
       archivedWork('10000000-0000-4000-8000-000000000002', 'Sunshine'),
@@ -36,11 +37,7 @@ describe('BlackholeRenderer archive presence', () => {
     ];
     const renderer = await ReactThreeTestRenderer.create(
       <VisibilityClock>
-        <BlackholeRenderer
-          archivedWorks={works}
-          onDropStar={vi.fn()}
-          onOpenArchive={vi.fn()}
-        />
+        <ArchivedEmberRing archivedWorks={works} onOpenArchive={vi.fn()} reducedMotion={false} />
       </VisibilityClock>,
     );
     await renderer.advanceFrames(3, 0.2);
@@ -52,18 +49,23 @@ describe('BlackholeRenderer archive presence', () => {
 
     for (const ember of embers) {
       const { position } = ember.instance as { position: { x: number; y: number } };
-      const planarRadius = Math.hypot(position.x, position.y / 0.36);
+      const planarRadius = Math.hypot(position.x, position.y / EMBER_ORBIT_FLATTENING);
       expect(planarRadius).toBeGreaterThanOrEqual(EMBER_ORBIT_MIN_RADIUS - 1e-6);
       expect(planarRadius).toBeLessThanOrEqual(EMBER_ORBIT_MAX_RADIUS + 1e-6);
     }
 
-    // The billboard group carries the archive's mass in its scale.
-    const disk = renderer.scene.findByProps({ name: 'blackhole-accretion-disk' });
-    const billboard = disk.parent!.instance as { scale: { x: number } };
-    expect(billboard.scale.x).toBeGreaterThanOrEqual(
-      getBlackholeMassScale(works.length) * 0.9,
-    );
-
     await renderer.unmount();
+  });
+
+  it('sends a work to where the black hole is, and brings it back the same way', () => {
+    const origin = { x: 12, y: -4, z: 9 };
+    expect(infallPoint(origin, 0, 2).x).toBeCloseTo(origin.x);
+    expect(infallPoint(origin, 0, 2).y).toBeCloseTo(origin.y);
+    expect(infallPoint(origin, 0, 2).z).toBeCloseTo(origin.z);
+    // It used to fall toward a spot with nothing in it.
+    const end = infallPoint(origin, 1, 2);
+    expect(end.x).toBeCloseTo(SKY_BLACKHOLE_CENTER.x);
+    expect(end.y).toBeCloseTo(SKY_BLACKHOLE_CENTER.y);
+    expect(end.z).toBeCloseTo(SKY_BLACKHOLE_CENTER.z);
   });
 });
