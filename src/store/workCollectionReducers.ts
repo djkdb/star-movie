@@ -3,6 +3,7 @@ import type {
   PersistedStateV2,
   Star,
 } from '../domain/models';
+import type { ValidatedWorkInput } from '../domain/workInputValidation';
 
 export interface DeleteWorkMutation {
   candidate: PersistedStateV2;
@@ -39,20 +40,15 @@ function removeConstellationReferences(
   }));
 }
 
+/**
+ * Everything but the day it was let go. Written as "all of it minus one" on
+ * purpose: this used to list the fields to keep, and quietly lost each one
+ * added later — the poster, who you watched it with, how it felt.
+ */
 function toActiveStar(archivedWork: ArchivedStar): Star {
-  return {
-    id: archivedWork.id,
-    title: archivedWork.title,
-    normalizedTitle: archivedWork.normalizedTitle,
-    genre: archivedWork.genre,
-    rating: archivedWork.rating,
-    review: archivedWork.review,
-    watchedDate: archivedWork.watchedDate,
-    director: archivedWork.director,
-    normalizedDirector: archivedWork.normalizedDirector,
-    position: archivedWork.position,
-    createdAt: archivedWork.createdAt,
-  };
+  const star: Star & { discardedAt?: string } = structuredClone(archivedWork);
+  delete star.discardedAt;
+  return star;
 }
 
 /** Permanently removes every record and ordered constellation reference for an ID. */
@@ -115,5 +111,30 @@ export function reduceRestoreArchived(
   const work = toActiveStar(archivedWork);
   candidate.stars.push(work);
 
+  return { candidate, work };
+}
+
+export interface UpdateWorkMutation {
+  candidate: PersistedStateV2;
+  work: Star;
+}
+
+/** Rewrites what is remembered about a work without moving its star. */
+export function reduceUpdateWork(
+  snapshot: Readonly<PersistedStateV2>,
+  starId: string,
+  input: ValidatedWorkInput,
+): UpdateWorkMutation {
+  const candidate: PersistedStateV2 = structuredClone(snapshot);
+  const index = candidate.stars.findIndex(({ id }) => id === starId);
+  const current = candidate.stars[index];
+  if (current === undefined) throw new Error(`Active work not found: ${starId}`);
+
+  // Memory fields left blank are meant to be blank, so they are taken from the
+  // input alone. What the form does not show is carried over untouched.
+  const work: Star = { ...current, ...input };
+  if (input.watchedWith === undefined) delete work.watchedWith;
+  if (input.emotion === undefined) delete work.emotion;
+  candidate.stars[index] = work;
   return { candidate, work };
 }

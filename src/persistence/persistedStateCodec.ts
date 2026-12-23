@@ -91,6 +91,7 @@ const starFields = {
   watchedWith: trimmedText(100).optional(),
   emotion: z.enum(EMOTION_TAGS).optional(),
   rewatchCount: z.number().int().min(1).max(999).optional(),
+  rewatchedOn: z.array(watchedDateSchema).min(1).max(999).optional(),
 } as const;
 
 function validateNormalizedStarText(

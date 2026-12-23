@@ -6,7 +6,9 @@ import {
 } from '../domain/defaultState';
 import { GENRES, type WatchlistEntry, type WatchlistPrefill } from '../domain/models';
 import { normalizeDisplayText, normalizeText } from '../domain/normalization';
+import { todayLocalDate } from '../domain/memoryLane';
 import type {
+  ArchiveViewState,
   CameraPose,
   CameraRequest,
   Constellation,
@@ -57,6 +59,7 @@ import {
   reduceHardDelete,
   reduceRestoreArchived,
   reduceSoftDelete,
+  reduceUpdateWork,
 } from './workCollectionReducers';
 
 export type OperationSnapshot = PersistedStateV2;
@@ -137,6 +140,8 @@ export interface ArchiveCommands {
   clearWatchlistPrefill(): void;
   /** Notes another viewing of a work; each rewatch brightens its star. */
   markRewatched(starId: string): CommandResult<{ rewatchCount: number }>;
+  /** Rewrites a record that is already in the sky; its star stays where it is. */
+  updateWork(starId: string, input: WorkInput): CommandResult<{ starId: string }>;
   /** Replaces the whole archive with a validated backup document. */
   importArchive(document: PersistedStateV2): CommandResult<{ workCount: number }>;
   pullPlanet(): CommandResult<PullPlanetValue>;
@@ -144,6 +149,8 @@ export interface ArchiveCommands {
   setAchievementPanelOpen(isOpen: boolean): void;
   setPlanetCodexOpen(isOpen: boolean): void;
   requestPanelOpen(panelId: string): void;
+  /** Turns to a shelf of the archive, opening its panel when asked to. */
+  showArchive(view: Partial<ArchiveViewState>, options?: { open?: boolean }): void;
   consumePanelRequest(): void;
   /** Hands the camera to the scripted flight used by the clip export. */
   startCinematicTour(startedAtMs: number): void;
@@ -755,10 +762,35 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
           const star = candidate.stars.find(({ id }) => id === starId);
           if (star === undefined) throw new Error('Star vanished during rewatch');
           star.rewatchCount = Math.min(999, (star.rewatchCount ?? 0) + 1);
+          star.rewatchedOn = [
+            ...(star.rewatchedOn ?? []),
+            todayLocalDate(new Date(providers.nowIso())),
+          ].slice(-999);
           return {
             candidate,
             value: { rewatchCount: star.rewatchCount },
             completionEvents: [],
+          };
+        },
+      });
+    },
+    updateWork: (starId, input) => {
+      const validation = validateWorkInput(input);
+      if (!validation.success) {
+        return validationFailure('고친 내용을 확인해 주세요.', validation.fieldErrors);
+      }
+      return executor.execute({
+        operation: 'updateWork',
+        derive: (snapshot) => {
+          const mutation = reduceUpdateWork(snapshot, starId, validation.data);
+          const progress = reconcileProgressAfterMutation(snapshot, mutation.candidate, {
+            nowIso: providers.nowIso(),
+            nextRewardId: providers.nextUuid,
+          });
+          return {
+            candidate: progress.candidate,
+            value: { starId },
+            completionEvents: progress.completionEvents,
           };
         },
       });
@@ -857,6 +889,15 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
     requestPanelOpen: (panelId) => {
       store.setState((state) => ({
         runtime: { ...state.runtime, requestedPanelId: panelId },
+      }));
+    },
+    showArchive: (view, options) => {
+      store.setState((state) => ({
+        runtime: {
+          ...state.runtime,
+          archiveView: { ...state.runtime.archiveView, ...view },
+          requestedPanelId: options?.open === true ? 'list' : state.runtime.requestedPanelId,
+        },
       }));
     },
     consumePanelRequest: () => {

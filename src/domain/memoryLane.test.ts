@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { monthAgoLocalDate, selectMonthAgoMemories } from './memoryLane';
+import { monthAgoLocalDate, selectMemoryOfTheDay, selectMonthAgoMemories } from './memoryLane';
 import type { Star } from './models';
 
 function star(watchedDate: string): Star {
@@ -32,5 +32,28 @@ describe('memory lane', () => {
       new Date(2026, 6, 21),
     );
     expect(matches.map(({ watchedDate }) => watchedDate)).toEqual(['2026-06-21']);
+  });
+
+  it('hands back an anniversary before anything else', () => {
+    const memory = selectMemoryOfTheDay(
+      [star('2024-06-18'), star('2023-06-21'), star('2026-06-21')],
+      new Date(2026, 5, 21),
+    );
+    expect(memory).toMatchObject({ occasion: '3년 전 오늘', star: { watchedDate: '2023-06-21' } });
+  });
+
+  it('settles for the same time of an earlier year', () => {
+    const memory = selectMemoryOfTheDay([star('2025-06-18'), star('2025-01-02')], new Date(2026, 5, 21));
+    expect(memory).toMatchObject({ occasion: '작년 이맘때', star: { watchedDate: '2025-06-18' } });
+  });
+
+  it('otherwise picks one for the day, and keeps to it until tomorrow', () => {
+    const written = { ...star('2026-02-02'), review: '남긴 말' };
+    const stars = [star('2026-01-02'), written, star('2026-03-02')];
+    const morning = selectMemoryOfTheDay(stars, new Date(2026, 5, 21, 8));
+    const night = selectMemoryOfTheDay(stars, new Date(2026, 5, 21, 23));
+    expect(morning).toEqual({ star: written, occasion: '오늘 꺼내 본 기록' });
+    expect(night).toEqual(morning);
+    expect(selectMemoryOfTheDay([], new Date(2026, 5, 21))).toBeNull();
   });
 });

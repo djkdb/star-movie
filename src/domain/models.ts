@@ -48,6 +48,9 @@ export interface Star {
   emotion?: EmotionTag;
   /** Times rewatched after the first logging; each rewatch brightens the star. */
   rewatchCount?: number;
+  /** The days it was watched again, oldest first; may trail `rewatchCount` on
+   *  works rewatched before the days were kept. */
+  rewatchedOn?: string[];
 }
 
 export interface Constellation {
@@ -223,6 +226,16 @@ export interface CinematicTourState {
   startedAtMs: number;
 }
 
+export type ArchiveShelf = 'stars' | 'constellations' | 'watchlist' | 'blackhole';
+export type ArchiveIndexKey = 'date' | 'rating' | 'director' | 'companion' | 'emotion';
+
+export interface ArchiveViewState {
+  shelf: ArchiveShelf;
+  index: ArchiveIndexKey;
+  /** A group to bring to the top once, e.g. `2025-03`; cleared when shown. */
+  jumpTo: string | null;
+}
+
 export interface RuntimeStore {
   /** False only for a session bootstrapped without a persisted registration. */
   hasPersistedRegistration: boolean;
@@ -235,6 +248,8 @@ export interface RuntimeStore {
   isPlanetCodexOpen: boolean;
   /** A one-shot request for the shell to open a dock panel by id, then clear. */
   requestedPanelId: string | null;
+  /** Which shelf of the archive panel is showing, and how it is ordered. */
+  archiveView: ArchiveViewState;
   /**
    * Set while the scripted camera flight for the shareable clip is running.
    * Runtime only — a tour never outlives the session that started it.
