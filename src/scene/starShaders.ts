@@ -190,6 +190,8 @@ export const STAR_CORONA_VERTEX_SHADER = /* glsl */ `
 export const STAR_CORONA_FRAGMENT_SHADER = /* glsl */ `
   precision highp float;
   uniform float uTime;
+  // 1 with the sky to itself, less the more stars share it.
+  uniform float uRoom;
   varying vec2 vPlane;
   varying vec3 vTint;
   varying vec4 vTraits;
@@ -302,7 +304,8 @@ export const STAR_CORONA_FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
-    colour *= vState.x;
+    // In a crowd each star keeps to itself, or their light runs together.
+    colour *= vState.x * mix(uRoom, 1.0, max(near, vState.w));
     if (max(colour.r, max(colour.g, colour.b)) < 0.0002) discard;
     gl_FragColor = vec4(colour, clamp(max(colour.r, max(colour.g, colour.b)), 0.0, 1.0));
     #include <colorspace_fragment>

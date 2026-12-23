@@ -440,14 +440,9 @@ function SpaceScene({
   const pointerOffsetRef = useRef({ x: 0, y: 0 });
   const selectStar = useCallback((starId: string) => {
     const state = store.getState();
-    if (state.runtime.constellationDraft.active) {
-      state.commands.selectConstellationStar(starId);
-      return;
-    }
-    store.setState((current) => ({
-      runtime: { ...current.runtime, selectedStarId: starId },
-    }));
-    store.getState().commands.requestCameraFocus({ type: 'star', starId });
+    // While a constellation is being named, stars are out of reach.
+    if (state.runtime.constellationDraft.active) state.commands.selectConstellationStar(starId);
+    else state.commands.openStar(starId);
   }, [store]);
   const onCameraRequestSettled = useCallback((settledRequest: CameraRequest) => {
     if (settledRequest.type === 'free') {
@@ -559,7 +554,6 @@ function SpaceScene({
           store={store}
         />
         </ParallaxGroup>
-      </VisibilityClock>
       {/* Trackball (arcball) instead of Orbit: the camera tumbles freely in
           every axis with no pole gimbal-lock, so the sky spins a full 360°
           in any direction. staticMoving under reduced motion drops inertia. */}
@@ -592,6 +586,7 @@ function SpaceScene({
         selectedStarId={selectedStarId}
         stars={viewModel.archiveContent.stars}
       />
+      </VisibilityClock>
       {/* The scripted flight recorded into the shareable clip. It writes the
           camera directly, so it is mounted after the rig that would otherwise
           tween against it. */}
@@ -751,7 +746,10 @@ export function SpaceCanvas({
         <p aria-live="polite" className="visually-hidden">
           {reducedMotion ? '모션 감소 설정에 따라 3D 장면을 정적으로 표시합니다.' : '3D 장면 애니메이션이 활성화되었습니다.'}
         </p>
-        <SceneErrorBoundary navigationTargetId="archive-dom-navigation">
+        <SceneErrorBoundary
+          navigationTargetId="archive-dom-navigation"
+          onFailure={onSceneReady}
+        >
           <Canvas
             aria-hidden="true"
             dpr={[1, 1.5]}

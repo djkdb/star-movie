@@ -103,6 +103,8 @@ export function BackgroundBlackhole({
   useEffect(() => {
     const repaint = () => {
       bake.restart();
+      // The frame loop only looks again when told the disk is not ready.
+      if (materialRef.current !== null) materialRef.current.uniforms.uDiskReady!.value = 0;
       invalidate();
     };
     const canvas = gl.domElement;

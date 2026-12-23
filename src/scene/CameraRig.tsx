@@ -10,6 +10,12 @@ import {
   resolveCameraFocusRequest,
   type CameraPose,
 } from './cameraMath';
+import { getStarInstancePhase } from './starRendererModel';
+import { sampleStarDisplayOffset } from './starVisualModel';
+import { useVisibleElapsedSeconds } from './VisibilityClock';
+
+/** Backed off further than this, the view is of the sky and no longer of a star. */
+const COMPANY_REACH = 20;
 
 export interface CameraControlsLike {
   target: Vector3;
@@ -82,12 +88,24 @@ export function CameraRig({
   const size = useThree(({ size: viewportSize }) => viewportSize);
   const tweenController = useRef(new CameraTweenController());
   const activeRequest = useRef<CameraRequest | null>(null);
+  const elapsedVisibleSeconds = useVisibleElapsedSeconds();
+  /**
+   * Stars roam a few units around the place they are stored at. Up close that
+   * is enough to carry one out of a phone's narrow frame, so whichever star
+   * was flown to is kept company until the view goes somewhere else.
+   */
+  const company = useRef<Star | null>(null);
+  const carried = useRef(new Vector3());
 
   useEffect(() => {
     if (request === null) return;
 
     const controls = controlsRef?.current ?? null;
     const currentPose = readCurrentPose(camera.position, controls);
+    company.current = request.type === 'star' && !reducedMotion
+      ? stars.find(({ id }) => id === request.starId) ?? null
+      : null;
+    carried.current.set(0, 0, 0);
 
     // Free-viewpoint returns carry a resolved pose and reuse the focus tween.
     if (request.type === 'free') {
@@ -159,9 +177,37 @@ export function CameraRig({
 
   useFrame((_, deltaSeconds) => {
     const sample = tweenController.current.advance(deltaSeconds);
-    if (sample === null) return;
+    const controls = controlsRef?.current ?? null;
+    if (sample !== null) applyPose(sample.pose, camera, controls);
 
-    applyPose(sample.pose, camera, controlsRef?.current ?? null);
+    const star = company.current;
+    if (star !== null && controls !== null) {
+      const { x, y, z } = sampleStarDisplayOffset(
+        star.position,
+        elapsedVisibleSeconds.current,
+        getStarInstancePhase(star.id),
+      );
+      if (sample !== null) {
+        // The flight lands on the stored place; ease over to the real one.
+        carried.current.set(x, y, z).multiplyScalar(tweenController.current.progress);
+        camera.position.add(carried.current);
+        controls.target.add(carried.current);
+        controls.update();
+      } else if (camera.position.distanceTo(controls.target) > COMPANY_REACH) {
+        company.current = null;
+      } else {
+        const { x: fromX, y: fromY, z: fromZ } = carried.current;
+        carried.current.set(x, y, z);
+        camera.position.x += x - fromX;
+        camera.position.y += y - fromY;
+        camera.position.z += z - fromZ;
+        controls.target.x += x - fromX;
+        controls.target.y += y - fromY;
+        controls.target.z += z - fromZ;
+        controls.update();
+      }
+    }
+    if (sample === null) return;
     if (sample.completed) {
       const completedRequest = activeRequest.current;
       activeRequest.current = null;

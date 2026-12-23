@@ -258,6 +258,12 @@ export function resolveCameraFocusRequest(
 /** Frame-driven tween state; replace() atomically discards any previous tween. */
 export class CameraTweenController {
   private activeTween: ActiveCameraTween | null = null;
+  private lastProgress = 0;
+
+  /** How far along the latest sample was, 0 to 1. */
+  get progress(): number {
+    return this.lastProgress;
+  }
 
   get isActive(): boolean {
     return this.activeTween !== null;
@@ -303,6 +309,7 @@ export class CameraTweenController {
           progress,
         );
     if (completed) this.activeTween = null;
+    this.lastProgress = progress;
     return { pose, completed };
   }
 }

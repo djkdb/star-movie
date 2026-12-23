@@ -334,8 +334,8 @@ describe('Scene interaction and resource lifecycle integration', () => {
       </>,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('3D 우주를 표시할 수 없습니다');
-    expect(screen.getByRole('link', { name: 'DOM 작품 탐색으로 이동' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('이 기기에서는 하늘을 그릴 수 없어요');
+    expect(screen.getByRole('link', { name: '글자로 작품 찾기' }))
       .toHaveAttribute('href', '#archive-dom-navigation');
     expect(screen.getByText('Boundary Target')).toBeInTheDocument();
 

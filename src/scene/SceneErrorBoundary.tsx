@@ -3,6 +3,8 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 export interface SceneErrorBoundaryProps {
   children: ReactNode;
   navigationTargetId: string;
+  /** The page is still waiting for a first frame that will now never come. */
+  onFailure?: (() => void) | undefined;
 }
 
 interface SceneErrorBoundaryState {
@@ -22,6 +24,7 @@ export class SceneErrorBoundary extends Component<
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('3D scene rendering failed', error, info.componentStack);
+    this.props.onFailure?.();
   }
 
   render() {
@@ -29,18 +32,18 @@ export class SceneErrorBoundary extends Component<
 
     return (
       <div className="scene-error-fallback" role="alert">
-        <h2>3D 우주를 표시할 수 없습니다</h2>
-        <p>아카이브에서는 계속 기록을 보고, 고치고, 블랙홀로 보내거나 다시 꺼낼 수 있어요.</p>
+        <h2>이 기기에서는 하늘을 그릴 수 없어요</h2>
+        <p>기록은 모두 그대로 있어요. 아래 메뉴에서 보고, 적고, 고칠 수 있습니다.</p>
         <div className="scene-error-actions">
           <a className="secondary-action" href={`#${this.props.navigationTargetId}`}>
-            DOM 작품 탐색으로 이동
+            글자로 작품 찾기
           </a>
           <button
             className="primary-action"
             onClick={() => this.setState({ failed: false })}
             type="button"
           >
-            3D 우주 다시 시도
+            다시 그려 보기
           </button>
         </div>
       </div>
