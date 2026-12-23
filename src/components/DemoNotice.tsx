@@ -4,6 +4,7 @@ import { useStore } from 'zustand';
 import { clearDemoMark, isShowingPlantedDemo } from '../domain/demoMark';
 import { createDefaultPersistedStore } from '../domain/defaultState';
 import type { ArchiveStoreApi } from '../store/archiveStore';
+import { InAppNotice } from './InAppNotice';
 import { useModalFocusTrap } from './useModalFocusTrap';
 
 /** Deferring is remembered for this tab only, so the notice returns next visit. */
@@ -66,10 +67,8 @@ export function DemoNotice({ store }: DemoNoticeProps) {
     store.getState().commands.importArchive(createDefaultPersistedStore());
     clearDemoMark();
     setVisible(false);
-    store.getState().commands.pushGentleToast(
-      '빈 하늘에서 시작합니다',
-      '첫 작품을 기록하면 이 하늘에 별이 하나 떠요.',
-    );
+    // What to do next belongs to the guide, which is on screen from here on;
+    // saying it in a note as well only covered the form being opened.
   };
 
   return (
@@ -95,6 +94,7 @@ export function DemoNotice({ store }: DemoNoticeProps) {
             확인을 누르면 예시가 모두 사라지고, 아무것도 없는 하늘에서 시작합니다.
           </p>
         </div>
+        <InAppNotice />
         <div className="dialog-actions">
           <button className="secondary-action" onClick={defer} type="button">
             먼저 둘러볼게요

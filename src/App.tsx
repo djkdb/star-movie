@@ -19,6 +19,7 @@ import { GestureGuide } from './components/GestureGuide';
 import { HUD } from './components/HUD';
 import { SkyUtilities } from './components/SkyUtilities';
 import { MemoryOfTheDay, RecurringNames, WatchCalendar } from './components/LookBack';
+import { InstallPanel } from './components/InstallPanel';
 import { PlanetCodexPanel } from './components/PlanetCodexPanel';
 import { Spectrum } from './components/Spectrum';
 import { TmdbAttribution } from './components/TmdbAttribution';
@@ -255,9 +256,11 @@ export function App({ store }: AppProps) {
       content: (
         <div className="settings-panel">
           <h2 className="panel-title">보관과 설정</h2>
-          <ReelStudio store={archiveStore} />
+          {/* What keeps the archive safe comes before what shows it off. */}
           <CloudSyncPanel store={archiveStore} />
           <DataTransferPanel store={archiveStore} />
+          <InstallPanel />
+          <ReelStudio store={archiveStore} />
           <TmdbAttribution variant="block" />
         </div>
       ),

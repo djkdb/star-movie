@@ -61,8 +61,13 @@ export function GestureGuide({ store }: { store: ArchiveStoreApi }) {
         ))}
       </dl>
       {(!hasRegistration || starCount === 0) && (
-        <>
-          <p className="gesture-guide-cta">첫 작품을 기록하면 하늘에 별 하나가 떠올라요.</p>
+        <p className="gesture-guide-cta">첫 작품을 기록하면 하늘에 별 하나가 떠올라요.</p>
+      )}
+      <div className="gesture-guide-actions">
+        <button className="secondary-action" onClick={dismiss} type="button">
+          알겠어요
+        </button>
+        {(!hasRegistration || starCount === 0) && (
           <button
             className="primary-action gesture-guide-primary"
             onClick={() => store.getState().commands.requestPanelOpen('add')}
@@ -70,11 +75,8 @@ export function GestureGuide({ store }: { store: ArchiveStoreApi }) {
           >
             첫 작품 기록하기
           </button>
-        </>
-      )}
-      <button className="secondary-action" onClick={dismiss} type="button">
-        알겠어요
-      </button>
+        )}
+      </div>
     </section>
   );
 }

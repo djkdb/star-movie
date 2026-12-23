@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
+import { isKnownDirector } from '../domain/director';
 import type { Star } from '../domain/models';
 import { posterUrl } from '../services/tmdbClient';
 import { GENRE_STAR_HUES } from '../scene/starVisualModel';
@@ -8,12 +9,12 @@ import {
   ARCHIVE_INDEX_LABELS,
   ARCHIVE_INDEXES,
   groupArchive,
+  matchesSearch,
   type ArchiveIndex,
 } from '../store/archiveIndex';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import {
   EMPTY_SKY_MESSAGE,
-  matchesActiveWorkListPredicate,
   NO_SEARCH_MATCH_MESSAGE,
 } from '../store/selectors';
 import { EmptyState } from './EmptyState';
@@ -55,7 +56,7 @@ function WorkRow({ work, index, order, onOpen }: RowProps) {
   const byDate = index === 'date';
   // Under a heading that already says who or what, saying it again is noise.
   const notes = [
-    index === 'director' ? null : work.director,
+    index === 'director' || !isKnownDirector(work.director) ? null : work.director,
     byDate ? null : shortDate(work.watchedDate),
     byDate && work.watchedWith !== undefined ? work.watchedWith : null,
   ].filter((note): note is string => note !== null);
@@ -118,7 +119,8 @@ export function ListView({ store }: ListViewProps) {
   }, []);
 
   const works = useMemo(
-    () => stars.filter((star) => matchesActiveWorkListPredicate(star, searchQuery, selectedGenres)),
+    () => stars.filter((star) =>
+      (selectedGenres.size === 0 || selectedGenres.has(star.genre)) && matchesSearch(star, searchQuery)),
     [searchQuery, selectedGenres, stars],
   );
   const groups = useMemo(() => groupArchive(works, index), [index, works]);
@@ -170,7 +172,7 @@ export function ListView({ store }: ListViewProps) {
           <span className="visually-hidden">검색</span>
           <input
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="제목이나 감독"
+            placeholder="제목, 감독, 함께 본 사람"
             type="search"
             value={searchQuery}
           />
@@ -197,7 +199,7 @@ export function ListView({ store }: ListViewProps) {
       {works.length === 0 ? (
         <EmptyState
           hint={isFiltering
-            ? '제목이나 감독 이름을 다시 확인해 보세요.'
+            ? '제목이나 감독, 함께 본 사람, 적어 둔 말로 찾을 수 있어요.'
             : '첫 작품을 기록하면 여기에 별이 하나 떠요.'}
           role="status"
           title={isFiltering ? NO_SEARCH_MATCH_MESSAGE : EMPTY_SKY_MESSAGE}
@@ -226,10 +228,7 @@ export function ListView({ store }: ListViewProps) {
                 <WorkRow
                   index={index}
                   key={work.id}
-                  onOpen={() => store.getState().commands.requestCameraFocus({
-                    type: 'star',
-                    starId: work.id,
-                  })}
+                  onOpen={() => store.getState().commands.openStar(work.id)}
                   order={order++}
                   work={work}
                 />

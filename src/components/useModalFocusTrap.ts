@@ -1,5 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 
+import { useBackToClose } from './useBackToClose';
+
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
   '[href]',
@@ -26,6 +28,8 @@ export function useModalFocusTrap<T extends HTMLElement>(
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
+  // Back means the same thing as Escape: one step out.
+  useBackToClose(active, onDismiss);
 
   useEffect(() => {
     if (!active) return undefined;

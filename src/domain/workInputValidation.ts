@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { EMOTION_TAGS, GENRES, type EmotionTag, type Genre, type Rating } from './models';
+import { UNKNOWN_DIRECTOR } from './director';
 import { normalizeDisplayText, normalizeText } from './normalization';
 
 export interface WorkInput {
@@ -67,7 +68,11 @@ const workInputSchema = z
     ]),
     review: z.string().max(100),
     watchedDate: z.string().refine(isRealCalendarDate, 'Invalid calendar date'),
-    director: displayTextSchema,
+    // Left blank by anyone who does not know it; see `director.ts`.
+    director: z
+      .string()
+      .transform((value) => normalizeDisplayText(value) || UNKNOWN_DIRECTOR)
+      .pipe(z.string().max(200)),
     // Optional TMDB enrichment carried through from autocomplete selection.
     posterPath: z
       .string()

@@ -37,7 +37,7 @@ const FIXED_STARS: readonly Star[] = [
 ];
 
 export interface ArchiveFixtureOptions {
-  starCount?: 1 | 2;
+  starCount?: 0 | 1 | 2;
 }
 
 export function createArchiveFixture(

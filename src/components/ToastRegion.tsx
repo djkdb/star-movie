@@ -1,8 +1,18 @@
-import { useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
-import type { ArchiveStoreApi } from '../store/archiveStore';
-import { UnlockBadgeIcon } from './icons';
+import type { ArchiveStoreApi, ToastAction } from '../store/archiveStore';
+import { CloseIcon, UnlockBadgeIcon } from './icons';
+
+/** How long a note stays before it leaves on its own. A failure waits longer. */
+const LINGER_MS: Record<ToastVariant, number> = { neutral: 4500, unlock: 5500, danger: 12000 };
+const ACTION_LINGER_MS = 7000;
+/** With others waiting behind it a note says its piece and makes way. */
+const HURRIED_LINGER_MS = 2800;
+/** On a phone notes share the top edge with the panel's close button. */
+const PHONE_QUERY = '(max-width: 767.98px)';
+const PHONE_LIMIT = 1;
+const WIDE_LIMIT = 3;
 
 // A small, deterministic burst — an unlock earns a spark of celebration
 // without a confetti dependency. Eight radial motes, staggered.
@@ -33,6 +43,11 @@ function stringPayload(
 ): string | null {
   const value = payload[key];
   return typeof value === 'string' ? value : null;
+}
+
+function readAction(payload: Readonly<Record<string, unknown>>): ToastAction | null {
+  const action = payload.action;
+  return typeof action === 'object' && action !== null ? action as ToastAction : null;
 }
 
 function toastContent(event: Readonly<{ type: string; payload: Readonly<Record<string, unknown>> }>): {
@@ -87,14 +102,31 @@ function toastContent(event: Readonly<{ type: string; payload: Readonly<Record<s
 }
 
 interface ToastItemProps {
+  hurried: boolean;
   event: Readonly<{ id: string; type: string; payload: Readonly<Record<string, unknown>> }>;
+  onAction(action: ToastAction): void;
   onDismiss(eventId: string): void;
 }
 
-function ToastItem({ event, onDismiss }: ToastItemProps) {
+function ToastItem({ event, hurried, onAction, onDismiss }: ToastItemProps) {
   const content = toastContent(event);
+  const action = readAction(event.payload);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const leavingRef = useRef(false);
+  const [held, setHeld] = useState(false);
+
+  // Notes used to stay until closed by hand, so logging three films in a row
+  // built a wall of them over the very panel being used. Reading one — a
+  // finger, a pointer or the keyboard on it — still holds it in place.
+  const linger = action !== null ? ACTION_LINGER_MS
+    : hurried && content.variant !== 'danger' ? HURRIED_LINGER_MS
+      : LINGER_MS[content.variant];
+  const dismissRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (held) return undefined;
+    const timer = window.setTimeout(() => dismissRef.current(), linger);
+    return () => window.clearTimeout(timer);
+  }, [held, linger]);
 
   const dismiss = () => {
     if (leavingRef.current) return;
@@ -104,10 +136,10 @@ function ToastItem({ event, onDismiss }: ToastItemProps) {
     // vanish. Move focus to a stable anchor now — the next (or previous)
     // toast's close button — so it never rests on an invisible control and
     // never resets to the top of the document mid-exit.
-    const button = surface?.querySelector('button') ?? null;
+    const button = surface?.querySelector<HTMLButtonElement>('.toast-close') ?? null;
     if (button !== null && document.activeElement === button) {
       const buttons = Array.from(
-        surface?.parentElement?.querySelectorAll<HTMLButtonElement>('.toast button') ?? [],
+        surface?.parentElement?.querySelectorAll<HTMLButtonElement>('.toast .toast-close') ?? [],
       );
       const index = buttons.indexOf(button);
       const next = buttons[index + 1] ?? buttons[index - 1] ?? null;
@@ -135,9 +167,17 @@ function ToastItem({ event, onDismiss }: ToastItemProps) {
     exit.addEventListener('finish', finish);
     exit.addEventListener('cancel', finish);
   };
+  dismissRef.current = dismiss;
 
   return (
-    <div className={VARIANT_CLASS[content.variant]} ref={surfaceRef}>
+    <div
+      className={VARIANT_CLASS[content.variant]}
+      onBlur={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      ref={surfaceRef}
+    >
       {content.variant === 'unlock' && (
         <>
           <span className="toast-badge"><UnlockBadgeIcon size={18} /></span>
@@ -155,13 +195,21 @@ function ToastItem({ event, onDismiss }: ToastItemProps) {
       <div>
         <strong>{content.title}</strong>
         <p>{content.message}</p>
+        {action !== null && (
+          <button
+            className="toast-action"
+            onClick={() => {
+              onAction(action);
+              dismiss();
+            }}
+            type="button"
+          >
+            {action.label}
+          </button>
+        )}
       </div>
-      <button
-        type="button"
-        aria-label="알림 닫기"
-        onClick={dismiss}
-      >
-        닫기
+      <button aria-label="알림 닫기" className="toast-close" onClick={dismiss} type="button">
+        <CloseIcon size={15} />
       </button>
     </div>
   );
@@ -169,13 +217,40 @@ function ToastItem({ event, onDismiss }: ToastItemProps) {
 
 export function ToastRegion({ store }: ToastRegionProps) {
   const toastEvents = useStore(store, (state) => state.runtime.toastEvents);
+  const [limit, setLimit] = useState(WIDE_LIMIT);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const query = window.matchMedia(PHONE_QUERY);
+    const update = () => setLimit(query.matches ? PHONE_LIMIT : WIDE_LIMIT);
+    update();
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+
+  // A note that offers something is about what was just done, so it goes ahead
+  // of whatever that happened to unlock.
+  const queue = [
+    ...toastEvents.filter(({ payload }) => readAction(payload) !== null),
+    ...toastEvents.filter(({ payload }) => readAction(payload) === null),
+  ];
+
+  const runAction = (action: ToastAction) => {
+    const { commands } = store.getState();
+    if (action.type === 'open-panel') commands.requestPanelOpen(action.panelId);
+    else if (action.type === 'open-star') commands.openStar(action.starId);
+    else commands.restoreArchived(action.starId);
+  };
 
   return (
     <section className="toast-region" aria-label="저장 알림" aria-live="polite" aria-relevant="additions">
-      {toastEvents.map((event) => (
+      {/* The rest wait their turn; a note's time only runs while it is shown. */}
+      {queue.slice(0, limit).map((event) => (
         <ToastItem
           event={event}
+          hurried={queue.length > limit}
           key={event.id}
+          onAction={runAction}
           onDismiss={(eventId) => store.getState().commands.consumeToastEvent(eventId)}
         />
       ))}

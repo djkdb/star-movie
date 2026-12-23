@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { GENRES } from '../../src/domain/models';
+import { UNKNOWN_DIRECTOR } from '../../src/domain/director';
 import { normalizeDisplayText, normalizeText } from '../../src/domain/normalization';
 import { validateWorkInput, type WorkInput } from '../../src/domain/workInputValidation';
 
@@ -101,7 +102,7 @@ function isValidInput(input: WorkInput): boolean {
     typeof input.review === 'string' &&
     input.review.length <= 100 &&
     isRealDate(input.watchedDate) &&
-    director.length >= 1 &&
+    typeof input.director === 'string' &&
     director.length <= 200
   );
 }
@@ -117,7 +118,7 @@ describe('Property 2: input normalization and validation closure', () => {
 
         if (result.success) {
           const expectedTitle = normalizeDisplayText(input.title as string);
-          const expectedDirector = normalizeDisplayText(input.director as string);
+          const expectedDirector = normalizeDisplayText(input.director as string) || UNKNOWN_DIRECTOR;
           expect(result.data.title).toBe(expectedTitle);
           expect(result.data.director).toBe(expectedDirector);
           expect(result.data.normalizedTitle).toBe(normalizeText(expectedTitle));

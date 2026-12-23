@@ -49,10 +49,9 @@ async function addWorkWithKeyboard(page: Page): Promise<void> {
   await title.focus();
   await title.pressSequentially('Keyboard Odyssey');
 
-  const genre = page.getByLabel('장르', { exact: true });
-  await genre.focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
+  await page.getByRole('radio', { name: 'SF', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('radio', { name: 'SF', exact: true })).toBeChecked();
 
   // 별점 is a radiogroup, and a radiogroup element is not itself focusable:
   // focusing it was a no-op, so End and Enter went to whichever control still
@@ -67,14 +66,14 @@ async function addWorkWithKeyboard(page: Page): Promise<void> {
   }
   await expect(page.getByRole('radio', { name: '5점' })).toBeChecked();
 
-  const review = page.getByLabel('감상평', { exact: true });
+  const review = page.getByRole('textbox', { name: /^감상평/ });
   await review.focus();
   await review.pressSequentially('Keyboard-only archive journey');
 
-  const watchedDate = page.getByLabel('감상일', { exact: true });
+  const watchedDate = page.getByLabel('본 날', { exact: true });
   await watchedDate.fill('2025-02-03');
 
-  const director = page.getByRole('textbox', { name: '감독', exact: true });
+  const director = page.getByRole('textbox', { name: /^감독/ });
   await director.focus();
   await director.pressSequentially('Keyboard Director');
 
@@ -257,7 +256,8 @@ test.describe('accessible browser acceptance', () => {
 
     await activateWithKeyboard(page, card.getByRole('button', { name: '블랙홀로 이동' }));
     const softDeleteDialog = page.getByRole('dialog', { name: '블랙홀 이동 확인' });
-    await expect(softDeleteDialog.getByText('영향받는 별자리가 없습니다.')).toBeVisible();
+    // Nothing is tied to it, so nothing is said about ties.
+    await expect(softDeleteDialog.getByText('함께 끊어지는 별자리')).toHaveCount(0);
     await activateWithKeyboard(page, softDeleteDialog.getByRole('button', { name: '블랙홀 이동 실행' }));
     await openPanel(page, '아카이브');
     await expect(page.getByRole('heading', { name: '하늘의 별 (1)' })).toBeVisible();

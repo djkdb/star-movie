@@ -43,6 +43,9 @@ function drawSpectrum(
 
   const slot = width / Math.max(works.length, 1);
   const line = Math.min(MAX_LINE_WIDTH, Math.max(1.2, slot * 0.34));
+  // Light adds up here, so once lines crowd closer than they are wide each has
+  // to carry less of it. Unscaled, three hundred films burned out to white.
+  const lineShare = Math.min(1, slot / line);
   works.forEach((work, index) => {
     const x = (index + 0.5) * slot;
     const lit = shown(work);
@@ -53,18 +56,19 @@ function drawSpectrum(
 
     // The light it spreads, then the line itself. A better film burns wider.
     const spread = Math.max(slot * 1.7, 7) * (0.55 + work.rating * 0.16);
+    const glowShare = Math.min(1, (slot * 2.4) / spread);
     const glow = context.createLinearGradient(x - spread, 0, x + spread, 0);
     glow.addColorStop(0, `${hue}00`);
-    glow.addColorStop(0.5, `${hue}${Math.round(strength * 118).toString(16).padStart(2, '0')}`);
+    glow.addColorStop(0.5, `${hue}${Math.round(strength * 118 * glowShare).toString(16).padStart(2, '0')}`);
     glow.addColorStop(1, `${hue}00`);
     context.fillStyle = glow;
     context.fillRect(x - spread, 0, spread * 2, height);
 
-    context.globalAlpha = Math.min(1, strength + near * 0.5);
+    context.globalAlpha = Math.min(1, strength * lineShare + near * 0.5);
     context.fillStyle = hue;
     context.fillRect(x - line / 2, 0, line, height);
     if (lit && work.rating >= 4) {
-      context.globalAlpha = Math.min(1, 0.34 + near * 0.6) * (focused === null || near > 0.5 ? 1 : 0.4);
+      context.globalAlpha = Math.min(1, 0.34 * lineShare * lineShare + near * 0.6) * (focused === null || near > 0.5 ? 1 : 0.4);
       context.fillStyle = '#ffffff';
       context.fillRect(x - line * 0.16, 0, Math.max(0.8, line * 0.32), height);
     }
@@ -125,7 +129,7 @@ export function Spectrum({ store }: SpectrumProps) {
   };
   const open = () => {
     if (current === null) return;
-    store.getState().commands.requestCameraFocus({ type: 'star', starId: current.id });
+    store.getState().commands.openStar(current.id);
   };
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const from = focused ?? works.length - 1;

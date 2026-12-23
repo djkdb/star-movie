@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { UNKNOWN_DIRECTOR } from './director';
 import { validateWorkInput } from './workInputValidation';
 
 describe('work input validation', () => {
@@ -28,7 +29,7 @@ describe('work input validation', () => {
     });
   });
 
-  it('R2.5 R2.6 R2.14 rejects oversized reviews, impossible dates, and whitespace-only required text', () => {
+  it('R2.5 R2.6 R2.14 rejects oversized reviews, impossible dates, and a whitespace-only title', () => {
     const result = validateWorkInput({
       title: ' \t\n ',
       genre: 'SF',
@@ -43,7 +44,16 @@ describe('work input validation', () => {
       expect(result.fieldErrors.title).toBeDefined();
       expect(result.fieldErrors.review).toBeDefined();
       expect(result.fieldErrors.watchedDate).toBeDefined();
-      expect(result.fieldErrors.director).toBeDefined();
+      // Left blank, a director is unknown rather than wrong.
+      expect(result.fieldErrors.director).toBeUndefined();
     }
+  });
+
+  it('names a director nobody wrote down so older documents can still be read', () => {
+    const result = validateWorkInput({
+      title: '나의 아저씨', genre: '드라마', rating: 5, review: '', watchedDate: '2024-01-01', director: ' ',
+    });
+    expect(result.success && result.data.director).toBe(UNKNOWN_DIRECTOR);
+    expect(result.success && result.data.normalizedDirector).toBe('감독 미상');
   });
 });

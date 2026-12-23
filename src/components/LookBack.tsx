@@ -27,7 +27,7 @@ export function MemoryOfTheDay({ store }: LookBackProps) {
   return (
     <button
       className="memory-card"
-      onClick={() => store.getState().commands.requestCameraFocus({ type: 'star', starId: star.id })}
+      onClick={() => store.getState().commands.openStar(star.id)}
       style={{ '--hue': GENRE_STAR_HUES[star.genre] } as CSSProperties}
       type="button"
     >

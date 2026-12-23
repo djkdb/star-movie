@@ -1,17 +1,15 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
-import { EMOTION_TAGS, GENRES, type Rating, type Star } from '../domain/models';
-import { RATING_GLOW_COLORS } from '../domain/ratingGlow';
+import { isKnownDirector } from '../domain/director';
+import { EMOTION_TAGS, type Rating, type Star } from '../domain/models';
 import type { ArchiveStoreApi } from '../store/archiveStore';
-import { StarGlyph } from './WorkMetadata';
+import { GenrePicker, RatingPicker } from './WorkFields';
 
 export interface WorkEditFormProps {
   store: ArchiveStoreApi;
   star: Star;
   onDone(): void;
 }
-
-const RATINGS: readonly Rating[] = [1, 2, 3, 4, 5];
 
 /**
  * The same record, opened to be written on again. A review typed on the way
@@ -24,7 +22,7 @@ export function WorkEditForm({ store, star, onDone }: WorkEditFormProps) {
     rating: star.rating,
     review: star.review,
     watchedDate: star.watchedDate,
-    director: star.director,
+    director: isKnownDirector(star.director) ? star.director : '',
     watchedWith: star.watchedWith ?? '',
     emotion: (star.emotion ?? '') as string,
   });
@@ -45,9 +43,8 @@ export function WorkEditForm({ store, star, onDone }: WorkEditFormProps) {
       const fields = result.error.code === 'VALIDATION' ? result.error.fieldErrors : {};
       setError(
         'title' in fields ? '제목을 적어 주세요.'
-          : 'director' in fields ? '감독을 적어 주세요.'
-            : 'watchedDate' in fields ? '본 날을 골라 주세요.'
-              : result.error.message,
+          : 'watchedDate' in fields ? '본 날을 골라 주세요.'
+            : result.error.message,
       );
     }
   };
@@ -66,32 +63,11 @@ export function WorkEditForm({ store, star, onDone }: WorkEditFormProps) {
         />
         <span aria-live="off" className="character-count">{draft.review.length}/100</span>
       </div>
-      <div className="form-field">
-        <span className="form-field-label" id="edit-rating-label">별점</span>
-        <div aria-labelledby="edit-rating-label" className="rating-picker" role="radiogroup">
-          {RATINGS.map((rating) => {
-            const filled = rating <= draft.rating;
-            return (
-              <label
-                className={`rating-star${filled ? ' is-filled' : ''}`}
-                key={rating}
-                style={{ '--rating-glow': RATING_GLOW_COLORS[rating] } as CSSProperties}
-              >
-                <input
-                  checked={draft.rating === rating}
-                  className="visually-hidden"
-                  name="edit-rating"
-                  onChange={() => set('rating', rating)}
-                  type="radio"
-                  value={rating}
-                />
-                <span aria-hidden="true" className="rating-star-glyph"><StarGlyph filled={filled} /></span>
-                <span className="visually-hidden">{rating}점</span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
+      <RatingPicker
+        idPrefix="edit"
+        onChange={(rating) => set('rating', Number(rating) as Rating)}
+        value={String(draft.rating)}
+      />
       <div className="form-field">
         <label htmlFor="edit-title">제목</label>
         <input
@@ -101,21 +77,17 @@ export function WorkEditForm({ store, star, onDone }: WorkEditFormProps) {
           value={draft.title}
         />
       </div>
+      <GenrePicker idPrefix="edit" onChange={(genre) => set('genre', genre)} value={draft.genre} />
       <div className="work-edit-pair">
         <div className="form-field">
           <label htmlFor="edit-director">감독</label>
           <input
             id="edit-director"
             maxLength={200}
+            placeholder="모르면 비워 두세요"
             onChange={(event) => set('director', event.target.value)}
             value={draft.director}
           />
-        </div>
-        <div className="form-field">
-          <label htmlFor="edit-genre">장르</label>
-          <select id="edit-genre" onChange={(event) => set('genre', event.target.value)} value={draft.genre}>
-            {GENRES.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
-          </select>
         </div>
         <div className="form-field">
           <label htmlFor="edit-date">본 날</label>

@@ -67,11 +67,11 @@ describe('AddWorkForm TMDB autocomplete', () => {
 
     // Title and mapped genre fill immediately.
     expect(screen.getByLabelText('제목')).toHaveValue('기생충');
-    expect(screen.getByLabelText('장르')).toHaveValue('코미디');
+    expect(screen.getByRole('radio', { name: '코미디' })).toBeChecked();
 
     // Director backfills asynchronously from the credits lookup.
     await waitFor(() =>
-      expect(screen.getByLabelText('감독')).toHaveValue('봉준호'),
+      expect(screen.getByLabelText(/^감독/)).toHaveValue('봉준호'),
     );
 
     // The picked poster renders as a preview thumbnail.

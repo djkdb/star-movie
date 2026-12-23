@@ -6,6 +6,7 @@ import {
 } from '../domain/defaultState';
 import { GENRES, type WatchlistEntry, type WatchlistPrefill } from '../domain/models';
 import { normalizeDisplayText, normalizeText } from '../domain/normalization';
+import { mergeArchives } from '../domain/archiveMerge';
 import { todayLocalDate } from '../domain/memoryLane';
 import type {
   ArchiveViewState,
@@ -91,6 +92,21 @@ export interface AddWorkValue {
   starId: string;
 }
 
+/** One film arriving from a list kept somewhere else. */
+export interface ImportedWork extends WorkInput {
+  /** Later viewings of the same film found in the same list, oldest first. */
+  rewatchedOn?: readonly string[];
+}
+
+/** What a note can offer to do next; plain data, so the store stays serializable. */
+export type ToastAction =
+  | { label: string; type: 'open-panel'; panelId: string }
+  | { label: string; type: 'open-star'; starId: string }
+  | { label: string; type: 'restore'; starId: string };
+
+/** Asks the shell to put away whatever panel is open. */
+export const CLOSE_PANEL_REQUEST = '';
+
 export interface DeleteWorkValue {
   starId: string;
   affectedConstellationNames: string[];
@@ -123,6 +139,8 @@ export interface CreateGenreConstellationsValue {
 
 export interface ArchiveCommands {
   addWork(input: WorkInput): CommandResult<AddWorkValue>;
+  /** Adds many works in one save: either all of them arrive or none do. */
+  addWorks(inputs: readonly ImportedWork[]): CommandResult<{ starIds: string[] }>;
   getAffectedConstellationNames(starId: string): string[];
   hardDelete(starId: string): CommandResult<DeleteWorkValue>;
   softDelete(starId: string): CommandResult<DeleteWorkValue>;
@@ -144,11 +162,16 @@ export interface ArchiveCommands {
   updateWork(starId: string, input: WorkInput): CommandResult<{ starId: string }>;
   /** Replaces the whole archive with a validated backup document. */
   importArchive(document: PersistedStateV2): CommandResult<{ workCount: number }>;
+  /** Lays a backup over the archive that is here, keeping both. */
+  mergeArchive(document: PersistedStateV2): CommandResult<{ addedCount: number }>;
   pullPlanet(): CommandResult<PullPlanetValue>;
   toggleSelectedGenre(genre: Genre): void;
   setAchievementPanelOpen(isOpen: boolean): void;
   setPlanetCodexOpen(isOpen: boolean): void;
   requestPanelOpen(panelId: string): void;
+  requestPanelClose(): void;
+  /** Opens a work's card and flies to its star, from anywhere in the app. */
+  openStar(starId: string): void;
   /** Turns to a shelf of the archive, opening its panel when asked to. */
   showArchive(view: Partial<ArchiveViewState>, options?: { open?: boolean }): void;
   consumePanelRequest(): void;
@@ -179,7 +202,7 @@ export interface ArchiveCommands {
   consumeCompletionEvent(eventId: string): void;
   consumeToastEvent(eventId: string): void;
   /** Pushes a soft, non-blocking note toast (memories, first-light moments). */
-  pushGentleToast(title: string, message: string): void;
+  pushGentleToast(title: string, message: string, action?: ToastAction): void;
   /** Sets off the sky-wide fireworks festival (a visual show; nothing is saved). */
   launchFireworksFestival(): void;
 }
@@ -543,6 +566,57 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
         },
       });
     },
+    addWorks: (inputs) => {
+      const validated = inputs.map(({ rewatchedOn = [], ...input }) => ({
+        rewatchedOn,
+        validation: validateWorkInput(input),
+      }));
+      const works = validated.flatMap(({ rewatchedOn, validation }) =>
+        (validation.success ? [{ data: validation.data, rewatchedOn }] : []));
+      if (works.length === 0 || works.length !== validated.length) {
+        return validationFailure('담을 작품을 확인해 주세요.', {});
+      }
+      return executor.execute({
+        operation: 'addWorks',
+        derive: (snapshot) => {
+          const createdAt = providers.nowIso();
+          const candidate = structuredClone(snapshot);
+          const starIds = works.map(({ data, rewatchedOn }) => {
+            const id = providers.nextUuid();
+            candidate.stars.push({
+              id,
+              ...data,
+              position: createDeterministicStarPosition(id, data.genre),
+              createdAt,
+              ...(rewatchedOn.length === 0
+                ? {}
+                : { rewatchCount: rewatchedOn.length, rewatchedOn: [...rewatchedOn] }),
+            });
+            return id;
+          });
+          candidate.planetCollection.lifetimeStarsAdded += works.length;
+          const progress = reconcileProgressAfterMutation(snapshot, candidate, {
+            nowIso: createdAt,
+            nextRewardId: providers.nextUuid,
+          });
+          return {
+            candidate: progress.candidate,
+            value: { starIds },
+            completionEvents: [
+              // One festival for the whole arrival; three hundred single
+              // launches would be a queue, not a celebration.
+              {
+                id: providers.nextUuid(),
+                type: 'fireworks-festival',
+                occurredAt: createdAt,
+                payload: {},
+              },
+              ...progress.completionEvents,
+            ],
+          };
+        },
+      });
+    },
     getAffectedConstellationNames: (starId) =>
       getAffectedConstellationNames(store.getState().persisted, starId),
     hardDelete: (starId) =>
@@ -715,7 +789,7 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
         runtime: { ...state.runtime, watchlistPrefill: prefill },
       }));
     },
-    pushGentleToast: (title, message) => {
+    pushGentleToast: (title, message, action) => {
       store.setState((state) => ({
         runtime: {
           ...state.runtime,
@@ -725,7 +799,7 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
               id: providers.nextUuid(),
               type: 'gentle-note',
               occurredAt: providers.nowIso(),
-              payload: { title, message },
+              payload: { title, message, ...(action === undefined ? {} : { action }) },
             },
           ],
         },
@@ -825,6 +899,21 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
         }),
       }),
     }),
+    mergeArchive: (document) => executor.execute({
+      operation: 'mergeArchive',
+      derive: (snapshot) => {
+        const merged = mergeArchives(snapshot, document);
+        const progress = reconcileProgressAfterMutation(snapshot, merged.candidate, {
+          nowIso: providers.nowIso(),
+          nextRewardId: providers.nextUuid,
+        });
+        return {
+          candidate: progress.candidate,
+          value: { addedCount: merged.addedCount },
+          completionEvents: progress.completionEvents,
+        };
+      },
+    }),
     pullPlanet: () => {
       const collection = store.getState().persisted.planetCollection;
       if (availableTickets(collection) < 1) {
@@ -891,6 +980,7 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
         runtime: { ...state.runtime, requestedPanelId: panelId },
       }));
     },
+    requestPanelClose: () => commands.requestPanelOpen(CLOSE_PANEL_REQUEST),
     showArchive: (view, options) => {
       store.setState((state) => ({
         runtime: {
@@ -953,6 +1043,20 @@ export function createArchiveStore(options: ArchiveStoreOptions): ArchiveStoreAp
         }));
       }
       return next;
+    },
+    openStar: (starId) => {
+      const { persisted, runtime } = store.getState();
+      if (!persisted.stars.some(({ id }) => id === starId)) return;
+      const draft = runtime.constellationDraft;
+      // Mid-constellation, touching a star means "this one too".
+      if (draft.active && draft.phase === 'selecting') {
+        commands.selectConstellationStar(starId);
+        return;
+      }
+      store.setState((state) => ({
+        runtime: { ...state.runtime, selectedStarId: starId },
+      }));
+      commands.requestCameraFocus({ type: 'star', starId });
     },
     requestCameraFocus: (request) => {
       const state = store.getState();

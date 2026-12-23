@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
 import { GENRES } from '../domain/models';
+import { loadWorkCatalog } from '../domain/workCatalog';
 import { GENRE_STAR_HUES } from '../scene/starVisualModel';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import { EmptyState } from './EmptyState';
@@ -42,9 +43,22 @@ export function WatchlistPanel({ store }: WatchlistPanelProps) {
   };
 
   const promote = (entryId: string) => {
-    store.getState().commands.beginWatchlistPromotion(entryId);
-    setNotice('기록하기에 채워 뒀어요 — 별점과 감상평만 남기면 별이 됩니다.');
+    const { commands } = store.getState();
+    commands.beginWatchlistPromotion(entryId);
+    // Filled in and waiting; being told so while looking at another panel
+    // left the last step to be found.
+    commands.requestPanelOpen('add');
+    setNotice(null);
     setError(null);
+  };
+
+  /** A well-known title already has a genre; asking for it is one step too many. */
+  const guessGenre = () => {
+    if (genre !== '' || title.trim() === '') return;
+    void loadWorkCatalog().then((catalog) => {
+      const known = catalog.identify(title);
+      if (known !== null) setGenre((current) => (current === '' ? known.genre : current));
+    }).catch(() => undefined);
   };
 
   return (
@@ -66,6 +80,7 @@ export function WatchlistPanel({ store }: WatchlistPanelProps) {
           <input
             id="watchlist-title"
             maxLength={200}
+            onBlur={guessGenre}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="보고 싶은 작품 제목"
             value={title}

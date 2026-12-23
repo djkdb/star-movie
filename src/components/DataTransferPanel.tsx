@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from 'zustand';
 
 import {
@@ -10,6 +11,8 @@ import {
 } from '../domain/archiveTransfer';
 import type { PersistedStateV2 } from '../domain/models';
 import type { ArchiveStoreApi } from '../store/archiveStore';
+import { InAppNotice } from './InAppNotice';
+import { noteBackupTaken } from './safekeeping';
 import { useModalFocusTrap } from './useModalFocusTrap';
 
 interface PendingImport {
@@ -64,6 +67,7 @@ export function DataTransferPanel({ store }: { store: ArchiveStoreApi }) {
       anchor.download = buildBackupFileName(new Date());
       anchor.click();
       URL.revokeObjectURL(url);
+      noteBackupTaken(persisted.stars.length);
       setExportedAt(new Date().toLocaleTimeString('ko-KR'));
     } catch {
       setError('파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -100,6 +104,20 @@ export function DataTransferPanel({ store }: { store: ArchiveStoreApi }) {
     // A failed import already surfaces its own toast through the store.
   };
 
+  const confirmMerge = () => {
+    if (pending === null) return;
+    const result = store.getState().commands.mergeArchive(pending.state);
+    setPending(null);
+    if (!result.ok) return;
+    const { addedCount } = result.value;
+    store.getState().commands.pushGentleToast(
+      addedCount === 0 ? '더할 작품이 없었어요' : '두 하늘을 합쳤어요',
+      addedCount === 0
+        ? '파일에 있던 작품은 모두 이미 이 하늘에 있어요.'
+        : `작품 ${addedCount}편이 지금 하늘에 더해졌어요.`,
+    );
+  };
+
   return (
     <section aria-labelledby="data-transfer-heading" className="data-transfer">
       <h3 id="data-transfer-heading">기록 백업</h3>
@@ -107,6 +125,8 @@ export function DataTransferPanel({ store }: { store: ArchiveStoreApi }) {
         기록은 이 브라우저에만 저장돼요. 파일로 내려받아 두면 기기를 바꾸거나
         브라우저 데이터를 지워도 되살릴 수 있습니다.
       </p>
+
+      <InAppNotice />
 
       <SummaryList summary={currentSummary} />
 
@@ -144,7 +164,8 @@ export function DataTransferPanel({ store }: { store: ArchiveStoreApi }) {
         <p className="field-error" role="alert">{error}</p>
       )}
 
-      {pending !== null && (
+      {/* Out of the panel: its glass would otherwise be the dialog's whole world. */}
+      {pending !== null && createPortal(
         <div className="dialog-backdrop" role="presentation">
           <div
             aria-describedby="import-dialog-description"
@@ -156,10 +177,18 @@ export function DataTransferPanel({ store }: { store: ArchiveStoreApi }) {
             role="dialog"
             tabIndex={-1}
           >
-            <h2 id="import-dialog-title">기록을 바꿀까요?</h2>
+            <h2 id="import-dialog-title">
+              {currentSummary.workCount === 0 ? '기록을 되살릴까요?' : '이 기록을 어떻게 할까요?'}
+            </h2>
             <p id="import-dialog-description">
-              불러온 파일의 기록으로 <b>지금 우주를 완전히 대체</b>합니다.
-              지금 기록은 사라지니, 필요하면 먼저 내보내 두세요.
+              {currentSummary.workCount === 0
+                ? '파일에 있던 별들이 이 하늘에 다시 떠올라요.'
+                : (
+                  <>
+                    <b>더하기</b>는 지금 하늘을 그대로 두고 없는 작품만 가져와요.
+                    {' '}<b>바꾸기</b>는 지금 기록을 지우고 파일의 기록으로 채워요.
+                  </>
+                )}
             </p>
 
             <div className="transfer-compare">
@@ -182,12 +211,24 @@ export function DataTransferPanel({ store }: { store: ArchiveStoreApi }) {
               >
                 취소
               </button>
-              <button className="danger-action" onClick={confirmImport} type="button">
-                기록 대체하기
-              </button>
+              {currentSummary.workCount === 0 ? (
+                <button className="primary-action" onClick={confirmImport} type="button">
+                  되살리기
+                </button>
+              ) : (
+                <>
+                  <button className="danger-action" onClick={confirmImport} type="button">
+                    바꾸기
+                  </button>
+                  <button className="primary-action" onClick={confirmMerge} type="button">
+                    더하기
+                  </button>
+                </>
+              )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </section>
   );

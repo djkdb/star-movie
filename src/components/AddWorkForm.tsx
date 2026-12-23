@@ -1,34 +1,38 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useStore } from 'zustand';
 
+import { isKnownDirector } from '../domain/director';
+import { looseText } from '../domain/hangulMatch';
 import { quotedTitle } from '../domain/korean';
 import { todayLocalDate } from '../domain/memoryLane';
-import { EMOTION_TAGS, GENRES, type Rating } from '../domain/models';
-import { RATING_GLOW_COLORS } from '../domain/ratingGlow';
+import { EMOTION_TAGS } from '../domain/models';
+import { formatWatchedDate } from '../domain/watchedDateText';
+import { loadWorkCatalog } from '../domain/workCatalog';
 import {
   validateWorkInput,
   type WorkInput,
 } from '../domain/workInputValidation';
-import { posterUrl, type MovieSuggestion } from '../services/tmdbClient';
+import { isTmdbConfigured, posterUrl } from '../services/tmdbClient';
 import type { ArchiveStoreApi, DomainError } from '../store/archiveStore';
+import { BulkImport } from './BulkImport';
 import { TmdbAttribution } from './TmdbAttribution';
-import { StarGlyph } from './WorkMetadata';
-import { fetchMovieDirector, useMovieSuggestions } from './useMovieSuggestions';
-import { FilmFrameIcon } from './icons';
-
-/** The six user-facing fields; posterPath/tmdbId are metadata, not inputs. */
-type FormField = 'title' | 'genre' | 'rating' | 'review' | 'watchedDate' | 'director';
+import { GenrePicker, RatingPicker } from './WorkFields';
+import { fetchMovieDirector, useMovieSuggestions, type WorkSuggestion } from './useMovieSuggestions';
+import { ChevronIcon, FilmFrameIcon } from './icons';
+import { keepStorage, remindToBackUp } from './safekeeping';
+import {
+  createEmptyDraft,
+  readSavedDraft,
+  saveDraft,
+  type FormField,
+  type WorkDraft,
+} from './workDraft';
 
 /** TMDB metadata attached when a work is picked from autocomplete. */
 interface SelectedMovie {
   tmdbId: number;
   posterPath: string | null;
 }
-
-type Draft = Record<FormField, string> & {
-  watchedWith: string;
-  emotion: string;
-};
 
 /**
  * How many previously-recorded directors are offered as one-tap chips. Enough
@@ -44,38 +48,19 @@ const FIELD_ORDER: readonly FormField[] = [
   'title',
   'genre',
   'rating',
-  'director',
   'watchedDate',
   'review',
+  'director',
 ];
 
 const FIELD_ERROR_MESSAGES: Record<FormField, string> = {
-  title: '제목은 앞뒤 공백을 제외하고 1자 이상 200자 이하로 입력해 주세요.',
-  genre: '장르는 목록의 8개 값 중 하나를 선택해 주세요.',
-  rating: '별점은 1부터 5까지의 정수로 선택해 주세요.',
-  review: '감상평은 100자 이하로 입력해 주세요.',
-  watchedDate: '감상일은 달력에 존재하는 YYYY-MM-DD 날짜로 입력해 주세요.',
-  director: '감독은 앞뒤 공백을 제외하고 1자 이상 200자 이하로 입력해 주세요.',
+  title: '제목을 적어 주세요.',
+  genre: '장르를 하나 골라 주세요.',
+  rating: '별점을 눌러 주세요.',
+  review: '감상평은 100자까지 적을 수 있어요.',
+  watchedDate: '본 날을 골라 주세요.',
+  director: '감독 이름은 200자까지 적을 수 있어요.',
 };
-
-/**
- * A fresh draft. 감상일 starts on today because that is what it almost always
- * is — a film is logged the night it is watched — and leaving it blank made a
- * required field out of a near-certainty, one more thing standing between a
- * first-time visitor and their first star.
- */
-function createEmptyDraft(today: Date = new Date()): Draft {
-  return {
-    title: '',
-    genre: '',
-    rating: '',
-    review: '',
-    watchedDate: todayLocalDate(today),
-    director: '',
-    watchedWith: '',
-    emotion: '',
-  };
-}
 
 function mapFieldErrors(
   fieldErrors: Partial<Record<string, string[]>>,
@@ -90,7 +75,7 @@ function mapFieldErrors(
 }
 
 function createWorkInput(
-  draft: Draft,
+  draft: WorkDraft,
   selected: SelectedMovie | null,
 ): WorkInput {
   return {
@@ -119,20 +104,24 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
   const stars = useStore(store, (state) => state.persisted.stars);
   const watchlistPrefill = useStore(store, (state) => state.runtime.watchlistPrefill);
   const appliedPrefillId = useRef<string | null>(null);
-  const [draft, setDraft] = useState<Draft>(createEmptyDraft);
+  const [restored, setRestored] = useState(() => readSavedDraft());
+  const [draft, setDraft] = useState<WorkDraft>(() => restored ?? createEmptyDraft());
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [bulk, setBulk] = useState(false);
   const fieldRefs = useRef<Partial<Record<FormField, HTMLElement | null>>>({});
 
-  // TMDB autocomplete: suggestions for the current title, the pick's metadata,
-  // and open/highlight state for the combobox dropdown.
+  // Autocomplete: suggestions for the current title, the pick's metadata, and
+  // open/highlight state for the combobox dropdown.
   const [selectedMovie, setSelectedMovie] = useState<SelectedMovie | null>(null);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [sheenActive, setSheenActive] = useState(false);
-  const [hoverRating, setHoverRating] = useState(0);
   const directorFetchToken = useRef(0);
-  const { suggestions, loading, enabled: autocompleteEnabled } =
-    useMovieSuggestions(suggestOpen ? draft.title : '');
+  const { suggestions, loading } = useMovieSuggestions(suggestOpen ? draft.title : '');
+
+  useEffect(() => {
+    saveDraft(draft);
+  }, [draft]);
 
   // A watchlist promotion arrives as a prefill: seed the draft once per entry
   // so the user only adds the rating, date and review to condense the nebula.
@@ -140,6 +129,8 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
     if (watchlistPrefill === null) return;
     if (appliedPrefillId.current === watchlistPrefill.entryId) return;
     appliedPrefillId.current = watchlistPrefill.entryId;
+    setBulk(false);
+    setRestored(null);
     setDraft((current) => ({
       ...current,
       title: watchlistPrefill.title,
@@ -162,14 +153,26 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
   const recentDirectors = useMemo(() => {
     const byNormalizedName = new Map<string, string>();
     for (const star of [...stars].reverse()) {
-      if (!byNormalizedName.has(star.normalizedDirector)) {
+      if (isKnownDirector(star.director) && !byNormalizedName.has(star.normalizedDirector)) {
         byNormalizedName.set(star.normalizedDirector, star.director);
       }
     }
     return [...byNormalizedName.values()].slice(0, RECENT_DIRECTOR_COUNT);
   }, [stars]);
 
-  const updateDraft = (field: keyof Draft, value: string) => {
+  const companions = useMemo(
+    () => [...new Set(stars.flatMap(({ watchedWith }) => watchedWith ?? []))].slice(-20),
+    [stars],
+  );
+
+  // Two films can share a name, so this only ever mentions the one already
+  // here; it never stands in the way of recording another.
+  const already = useMemo(() => {
+    const title = looseText(draft.title);
+    return title === '' ? undefined : stars.find((star) => looseText(star.title) === title);
+  }, [draft.title, stars]);
+
+  const updateDraft = (field: keyof WorkDraft, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
     // Optional memory fields never carry validation errors to clear.
     if (field === 'watchedWith' || field === 'emotion') return;
@@ -181,6 +184,15 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
     });
   };
 
+  const clearForm = () => {
+    setDraft(createEmptyDraft());
+    setRestored(null);
+    setErrors({});
+    setSelectedMovie(null);
+    setSuggestOpen(false);
+    setActiveIndex(-1);
+  };
+
   // Typing in the title box reopens autocomplete and drops any prior TMDB pick,
   // so a stale poster never rides along with an edited title.
   const handleTitleChange = (value: string) => {
@@ -190,14 +202,13 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
     setActiveIndex(-1);
   };
 
-  const applySuggestion = (suggestion: MovieSuggestion) => {
+  const applySuggestion = (suggestion: WorkSuggestion) => {
     setDraft((current) => ({
       ...current,
       title: suggestion.title,
       genre: suggestion.genre ?? current.genre,
-      director: '',
+      director: suggestion.director ?? '',
     }));
-    setSelectedMovie({ tmdbId: suggestion.tmdbId, posterPath: suggestion.posterPath });
     setSuggestOpen(false);
     setActiveIndex(-1);
     setErrors((current) => {
@@ -207,9 +218,14 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
       delete next.director;
       return next;
     });
-    // Backfill the director from the movie's credits without blocking the UI;
-    // a newer pick invalidates an older, slower in-flight lookup.
+    // A newer pick invalidates an older, slower in-flight lookup.
     const token = ++directorFetchToken.current;
+    if (suggestion.tmdbId === null) {
+      setSelectedMovie(null);
+      return;
+    }
+    setSelectedMovie({ tmdbId: suggestion.tmdbId, posterPath: suggestion.posterPath });
+    // Backfill the director from the movie's credits without blocking the UI.
     void fetchMovieDirector(suggestion.tmdbId).then((name) => {
       if (name !== null && directorFetchToken.current === token) {
         setDraft((current) => ({ ...current, director: name }));
@@ -217,29 +233,51 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
     });
   };
 
-  const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!suggestOpen || suggestions.length === 0) return;
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      setActiveIndex((index) => (index + 1) % suggestions.length);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setActiveIndex((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
-    } else if (event.key === 'Enter' && activeIndex >= 0) {
-      const picked = suggestions[activeIndex];
-      if (picked !== undefined) {
-        event.preventDefault();
-        applySuggestion(picked);
-      }
-    } else if (event.key === 'Escape') {
-      setSuggestOpen(false);
-      setActiveIndex(-1);
-    }
+  const showList = suggestOpen && draft.title.trim().length >= 1 && suggestions.length > 0;
+
+  /** Enter on a phone keyboard means "next", not "judge what I have so far". */
+  const moveToMissing = (): boolean => {
+    const missing = (['title', 'genre', 'rating'] as const)
+      .find((field) => draft[field].trim() === '');
+    if (missing === undefined) return false;
+    fieldRefs.current[missing]?.focus();
+    return true;
   };
 
-  const focusFirstError = (nextErrors: FieldErrors) => {
-    const firstField = FIELD_ORDER.find((field) => nextErrors[field] !== undefined);
-    if (firstField !== undefined) fieldRefs.current[firstField]?.focus();
+  const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Enter also ends a Hangul syllable; that one belongs to the keyboard.
+    if (event.nativeEvent.isComposing) return;
+    if (showList) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActiveIndex((index) => (index + 1) % suggestions.length);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActiveIndex((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
+        return;
+      }
+      if (event.key === 'Enter' && activeIndex >= 0) {
+        const picked = suggestions[activeIndex];
+        if (picked !== undefined) {
+          event.preventDefault();
+          applySuggestion(picked);
+          return;
+        }
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setSuggestOpen(false);
+        setActiveIndex(-1);
+        return;
+      }
+    }
+    if (event.key === 'Enter' && draft.title.trim() !== '' && moveToMissing()) {
+      event.preventDefault();
+      setSuggestOpen(false);
+    }
   };
 
   const reportValidationErrors = (
@@ -247,7 +285,16 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
   ) => {
     const nextErrors = mapFieldErrors(fieldErrors);
     setErrors(nextErrors);
-    focusFirstError(nextErrors);
+    const firstField = FIELD_ORDER.find((field) => nextErrors[field] !== undefined);
+    if (firstField !== undefined) fieldRefs.current[firstField]?.focus();
+  };
+
+  const finishPromotion = () => {
+    // A successful log condenses the promoted nebula into this new star.
+    if (watchlistPrefill === null) return;
+    store.getState().commands.removeFromWatchlist(watchlistPrefill.entryId);
+    store.getState().commands.clearWatchlistPrefill();
+    appliedPrefillId.current = null;
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -260,7 +307,8 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
     }
 
     const wasEmptySky = store.getState().persisted.stars.length === 0;
-    const result = store.getState().commands.addWork(input);
+    const { commands } = store.getState();
+    const result = commands.addWork(input);
     if (!result.ok) {
       if (isValidationError(result.error)) {
         reportValidationErrors(result.error.fieldErrors);
@@ -268,55 +316,71 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
       return;
     }
 
-    // Fly to the new star every time, not only the first. Watching a star
-    // arrive is the whole reason the archive is a sky — and it was happening
-    // exactly once per universe, so every record after the first landed as a
-    // line of toast text with nothing to look at.
-    store.getState().commands.requestCameraFocus({
-      type: 'star',
-      starId: result.value.starId,
-    });
+    // Get out of the way, then fly to the new star. Watching a star arrive is
+    // the whole reason the archive is a sky, and on a phone it was happening
+    // behind the form that had just made it.
+    commands.requestPanelClose();
+    commands.requestCameraFocus({ type: 'star', starId: result.value.starId });
 
+    const another = { label: '한 편 더 기록하기', type: 'open-panel', panelId: 'add' } as const;
     if (wasEmptySky) {
-      store.getState().commands.pushGentleToast(
+      commands.pushGentleToast(
         '첫 별이 떠올랐어요',
         '당신의 우주가 시작됐어요. 이야기가 쌓일수록 하늘이 넓어져요.',
+        another,
       );
+      keepStorage();
     } else {
       // Every star birth deserves a nod, not just the first.
-      store.getState().commands.pushGentleToast(
+      commands.pushGentleToast(
         '별이 하나 늘었어요',
         `${quotedTitle(draft.title.trim(), '이가')} 하늘에 자리를 잡았어요.`,
+        another,
       );
     }
+    remindToBackUp(store);
     setSheenActive(true);
-    setDraft(createEmptyDraft());
-    setErrors({});
-    setSelectedMovie(null);
-    setSuggestOpen(false);
-    setActiveIndex(-1);
-    // A successful log condenses the promoted nebula into this new star.
-    if (watchlistPrefill !== null) {
-      store.getState().commands.removeFromWatchlist(watchlistPrefill.entryId);
-      store.getState().commands.clearWatchlistPrefill();
-      appliedPrefillId.current = null;
-    }
+    clearForm();
+    finishPromotion();
+  };
+
+  const recordRewatch = (starId: string) => {
+    const { commands } = store.getState();
+    if (!commands.markRewatched(starId).ok) return;
+    clearForm();
+    finishPromotion();
+    commands.requestPanelClose();
+    commands.openStar(starId);
   };
 
   const posterPreview = posterUrl(selectedMovie?.posterPath, 'w200');
   const listboxId = 'work-title-suggestions';
-  const showList = autocompleteEnabled && suggestOpen && draft.title.trim().length >= 2;
+  const isAhead = draft.watchedDate > todayLocalDate(new Date());
 
   const errorProps = (field: FormField) => ({
     'aria-invalid': errors[field] === undefined ? undefined : true,
     'aria-describedby': errors[field] === undefined ? undefined : `${field}-error`,
   });
 
+  if (bulk) {
+    return <BulkImport onDone={() => setBulk(false)} store={store} />;
+  }
+
   return (
     <section className="add-work-panel" aria-labelledby="add-work-heading">
       <h2 id="add-work-heading">오늘 본 이야기</h2>
+      <button className="add-many" onClick={() => setBulk(true)} type="button">
+        이미 본 작품이 많다면 한꺼번에 담기
+        <ChevronIcon direction="right" size={14} />
+      </button>
+      {restored !== null && (
+        <p className="draft-restored" role="status">
+          쓰다 만 기록을 이어서 보여드려요.
+          <button onClick={clearForm} type="button">새로 쓰기</button>
+        </p>
+      )}
       <form className="add-work-form" noValidate onSubmit={handleSubmit}>
-        <div className="form-field work-title-field">
+        <div className="form-field form-field-wide work-title-field">
           <label htmlFor="work-title">제목</label>
           <div className="autocomplete-shell">
             {posterPreview !== null && (
@@ -337,30 +401,31 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
               aria-expanded={showList}
               autoComplete="off"
               className={posterPreview !== null ? 'has-poster' : undefined}
+              enterKeyHint="next"
               id="work-title"
               maxLength={200}
-              placeholder="예: 인터스텔라"
+              placeholder="영화, 드라마, 애니 무엇이든"
               ref={(node) => { fieldRefs.current.title = node; }}
               role="combobox"
               value={draft.title}
               onBlur={() => window.setTimeout(() => setSuggestOpen(false), 120)}
               onChange={(event) => handleTitleChange(event.target.value)}
-              onFocus={() => { if (draft.title.trim().length >= 2) setSuggestOpen(true); }}
+              // Fetched on the way in, so it is there by the first syllable.
+              onFocus={() => { void loadWorkCatalog().catch(() => undefined); }}
               onKeyDown={handleTitleKeyDown}
             />
             {showList && (
-              <ul className="autocomplete-list" id={listboxId} role="listbox">
-                {loading && suggestions.length === 0 && (
-                  <li className="autocomplete-status" aria-disabled="true">검색 중…</li>
-                )}
-                {!loading && suggestions.length === 0 && (
-                  <li className="autocomplete-status" aria-disabled="true">검색 결과가 없어요</li>
-                )}
+              <ul
+                aria-label="제목 추천"
+                className="autocomplete-list"
+                id={listboxId}
+                role="listbox"
+              >
                 {suggestions.map((suggestion, index) => {
                   const thumb = posterUrl(suggestion.posterPath, 'w92');
                   return (
                     <li
-                      key={suggestion.tmdbId}
+                      key={suggestion.key}
                       aria-selected={index === activeIndex}
                       className={`autocomplete-option${index === activeIndex ? ' is-active' : ''}`}
                       id={`${listboxId}-${index}`}
@@ -376,7 +441,10 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
                       ) : (
                         <span className="autocomplete-option-thumb is-empty"><FilmFrameIcon size={18} /></span>
                       )}
-                      <span className="autocomplete-option-title">{suggestion.title}</span>
+                      <span className="autocomplete-option-title">
+                        {suggestion.title}
+                        {suggestion.director !== null && <small>{suggestion.director}</small>}
+                      </span>
                       {suggestion.year !== null && (
                         <span className="autocomplete-option-year">{suggestion.year}</span>
                       )}
@@ -386,80 +454,82 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
               </ul>
             )}
           </div>
-          {autocompleteEnabled && (
-            <>
-              <p className="autocomplete-hint">제목을 입력하면 추천이 떠요. 골라 누르면 감독·포스터가 채워집니다.</p>
-              <TmdbAttribution variant="inline" />
-            </>
-          )}
+          <span aria-live="polite" className="visually-hidden">
+            {loading ? '제목을 찾는 중' : showList ? `추천 ${suggestions.length}개` : ''}
+          </span>
+          {isTmdbConfigured() && <TmdbAttribution variant="inline" />}
           {errors.title !== undefined && <p id="title-error" className="field-error">{errors.title}</p>}
+          {already !== undefined && !showList && (
+            <div className="already-here" role="status">
+              <p>
+                <b>이미 하늘에 있는 작품이에요</b>
+                {formatWatchedDate(already.watchedDate)}에 봤어요
+              </p>
+              <button onClick={() => recordRewatch(already.id)} type="button">다시 봤어요</button>
+              <button onClick={() => store.getState().commands.openStar(already.id)} type="button">
+                그 별 보기
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="form-field">
-          <label htmlFor="work-genre">장르</label>
-          <select
-            {...errorProps('genre')}
-            id="work-genre"
-            ref={(node) => { fieldRefs.current.genre = node; }}
-            value={draft.genre}
-            onChange={(event) => updateDraft('genre', event.target.value)}
-          >
-            <option value="">장르 선택</option>
-            {GENRES.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
-          </select>
-          {errors.genre !== undefined && <p id="genre-error" className="field-error">{errors.genre}</p>}
-        </div>
+        <GenrePicker
+          error={errors.genre}
+          firstRef={(node) => { fieldRefs.current.genre = node; }}
+          idPrefix="work"
+          onChange={(genre) => updateDraft('genre', genre)}
+          value={draft.genre}
+        />
+
+        <RatingPicker
+          error={errors.rating}
+          firstRef={(node) => { fieldRefs.current.rating = node; }}
+          idPrefix="work"
+          onChange={(rating) => updateDraft('rating', rating)}
+          value={draft.rating}
+        />
 
         <div className="form-field">
-          <span className="form-field-label" id="work-rating-label">별점</span>
-          <div
-            aria-describedby={errors.rating === undefined ? undefined : 'rating-error'}
-            aria-invalid={errors.rating === undefined ? undefined : true}
-            aria-labelledby="work-rating-label"
-            className="rating-picker"
-            role="radiogroup"
-          >
-            {[1, 2, 3, 4, 5].map((rating) => {
-              const filled = rating <= (hoverRating || Number(draft.rating || 0));
-              return (
-                <label
-                  className={`rating-star${filled ? ' is-filled' : ''}`}
-                  key={rating}
-                  onMouseEnter={() => setHoverRating(rating)}
-                  onMouseLeave={() => setHoverRating(0)}
-                  style={{ '--rating-glow': RATING_GLOW_COLORS[rating as Rating] } as CSSProperties}
-                >
-                  <input
-                    checked={draft.rating === String(rating)}
-                    className="visually-hidden"
-                    name="rating"
-                    onChange={() => updateDraft('rating', String(rating))}
-                    ref={rating === 1 ? (node) => { fieldRefs.current.rating = node; } : undefined}
-                    type="radio"
-                    value={rating}
-                  />
-                  <span aria-hidden="true" className="rating-star-glyph">
-                    <StarGlyph filled={filled} />
-                  </span>
-                  <span className="visually-hidden">{rating}점</span>
-                </label>
-              );
-            })}
-          </div>
-          {errors.rating !== undefined && <p id="rating-error" className="field-error">{errors.rating}</p>}
+          <label htmlFor="work-watched-date">본 날</label>
+          <input
+            {...errorProps('watchedDate')}
+            id="work-watched-date"
+            ref={(node) => { fieldRefs.current.watchedDate = node; }}
+            type="date"
+            value={draft.watchedDate}
+            onChange={(event) => updateDraft('watchedDate', event.target.value)}
+          />
+          {errors.watchedDate !== undefined && <p id="watchedDate-error" className="field-error">{errors.watchedDate}</p>}
+          {isAhead && <p className="field-note">아직 오지 않은 날이에요. 맞다면 그대로 두세요.</p>}
+        </div>
+
+        <div className="form-field form-field-wide">
+          <label htmlFor="work-review">감상평 <span className="optional-hint">(선택)</span></label>
+          <textarea
+            {...errorProps('review')}
+            id="work-review"
+            maxLength={100}
+            placeholder="오늘 밤이 지나면 잊을 것 같은 한마디"
+            ref={(node) => { fieldRefs.current.review = node; }}
+            rows={2}
+            value={draft.review}
+            onChange={(event) => updateDraft('review', event.target.value)}
+          />
+          <span className="character-count" aria-live="off">{draft.review.length}/100</span>
+          {errors.review !== undefined && <p id="review-error" className="field-error">{errors.review}</p>}
         </div>
 
         {/* One field, not three. 감독 used to open with "감독 입력 방식" — a
             question about this form rather than about the film — and only then
             offer a box to type in. The names already in the archive are better
             offered as something to tap than as a mode to switch into. */}
-        <div className="form-field director-field">
-          <label htmlFor="work-director">감독</label>
+        <div className="form-field form-field-wide director-field">
+          <label htmlFor="work-director">감독 <span className="optional-hint">(선택)</span></label>
           <input
             {...errorProps('director')}
             id="work-director"
             maxLength={200}
-            placeholder="예: 봉준호"
+            placeholder="모르면 비워 두세요"
             ref={(node) => { fieldRefs.current.director = node; }}
             value={draft.director}
             onChange={(event) => updateDraft('director', event.target.value)}
@@ -486,34 +556,6 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
           {errors.director !== undefined && <p id="director-error" className="field-error">{errors.director}</p>}
         </div>
 
-        <div className="form-field">
-          <label htmlFor="work-watched-date">감상일</label>
-          <input
-            {...errorProps('watchedDate')}
-            id="work-watched-date"
-            ref={(node) => { fieldRefs.current.watchedDate = node; }}
-            type="date"
-            value={draft.watchedDate}
-            onChange={(event) => updateDraft('watchedDate', event.target.value)}
-          />
-          {errors.watchedDate !== undefined && <p id="watchedDate-error" className="field-error">{errors.watchedDate}</p>}
-        </div>
-
-        <div className="form-field form-field-wide">
-          <label htmlFor="work-review">감상평</label>
-          <textarea
-            {...errorProps('review')}
-            id="work-review"
-            maxLength={100}
-            ref={(node) => { fieldRefs.current.review = node; }}
-            rows={3}
-            value={draft.review}
-            onChange={(event) => updateDraft('review', event.target.value)}
-          />
-          <span className="character-count" aria-live="off">{draft.review.length}/100</span>
-          {errors.review !== undefined && <p id="review-error" className="field-error">{errors.review}</p>}
-        </div>
-
         <details className="form-extra form-field-wide">
           <summary>그날의 기억 더하기<span className="optional-hint">(선택)</span></summary>
           <div className="form-extra-body">
@@ -521,11 +563,15 @@ export function AddWorkForm({ store }: AddWorkFormProps) {
               <label htmlFor="work-watched-with">함께 본 사람 <span className="optional-hint">(선택)</span></label>
               <input
                 id="work-watched-with"
+                list="work-companions"
                 maxLength={100}
                 placeholder="예: 혼자, 가족, 영화 동아리"
                 value={draft.watchedWith}
                 onChange={(event) => updateDraft('watchedWith', event.target.value)}
               />
+              <datalist id="work-companions">
+                {companions.map((name) => <option key={name} value={name} />)}
+              </datalist>
             </div>
 
             <div className="form-field">

@@ -1,3 +1,4 @@
+import { isKnownDirector } from '../domain/director';
 import type {
   Achievement,
   Galaxy,
@@ -41,6 +42,7 @@ export function topDirectorUniqueWork(
 ): { director: string | null; count: number } {
   const byDirector = new Map<string, { display: string; works: Set<string> }>();
   for (const star of stars) {
+    if (!isKnownDirector(star.director)) continue;
     let entry = byDirector.get(star.normalizedDirector);
     if (entry === undefined) {
       entry = { display: star.director, works: new Set() };

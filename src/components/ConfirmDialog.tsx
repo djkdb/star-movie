@@ -41,18 +41,16 @@ export function ConfirmDialog({
       >
         <h2 id="delete-dialog-title">{title}</h2>
         <p id="delete-dialog-description">{description}</p>
-        <section aria-labelledby="affected-constellations-heading">
-          <h3 id="affected-constellations-heading">영향받는 별자리</h3>
-          {affectedConstellationNames.length === 0 ? (
-            <p className="muted-copy">영향받는 별자리가 없습니다.</p>
-          ) : (
+        {affectedConstellationNames.length > 0 && (
+          <section aria-labelledby="affected-constellations-heading">
+            <h3 id="affected-constellations-heading">함께 끊어지는 별자리</h3>
             <ul className="affected-constellation-list">
               {affectedConstellationNames.map((name, index) => (
                 <li key={`${name}-${index}`}>{name}</li>
               ))}
             </ul>
-          )}
-        </section>
+          </section>
+        )}
         <div className="dialog-actions">
           <button className="secondary-action" onClick={onCancel} ref={cancelRef} type="button">
             취소

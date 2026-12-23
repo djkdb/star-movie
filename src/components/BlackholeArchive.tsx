@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
 
+import { isKnownDirector } from '../domain/director';
 import { formatStoredDay } from '../domain/watchedDateText';
 import { GENRE_STAR_HUES } from '../scene/starVisualModel';
 import type { ArchiveStoreApi } from '../store/archiveStore';
@@ -84,7 +85,7 @@ export function BlackholeArchive({
                   {work.review.length === 0 ? NO_REVIEW_TEXT : work.review}
                 </p>
                 <p className="fallen-notes">
-                  <span>{work.director}</span>
+                  {isKnownDirector(work.director) && <span>{work.director}</span>}
                   <time dateTime={work.discardedAt}>{formatStoredDay(work.discardedAt)}</time>
                 </p>
               </div>

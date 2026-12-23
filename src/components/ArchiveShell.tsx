@@ -4,10 +4,13 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
   type ReactNode,
 } from 'react';
 
+import { CLOSE_PANEL_REQUEST } from '../store/archiveStore';
 import { CloseIcon } from './icons';
+import { useBackToClose } from './useBackToClose';
 
 export interface ShellPanelDefinition {
   id: string;
@@ -30,7 +33,7 @@ export interface ShellPanelDefinition {
 export interface ArchiveShellProps {
   canvas: ReactNode;
   panels: readonly ShellPanelDefinition[];
-  /** A one-shot request to open a panel by id (e.g. an empty-state CTA). */
+  /** A one-shot request to open a panel by id, or to close whichever is open. */
   openRequestId?: string | null;
   onOpenRequestHandled?: () => void;
 }
@@ -48,18 +51,9 @@ export function ArchiveShell({
   onOpenRequestHandled,
 }: ArchiveShellProps) {
   const [openPanelId, setOpenPanelId] = useState<string | null>(null);
+  const openedByKey = useRef(false);
   const shellRef = useRef<HTMLElement>(null);
   const dockButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-
-  // Honor a programmatic open request (e.g. an empty-state "add your first
-  // star" button), then let the store clear it so it fires only once.
-  useEffect(() => {
-    if (openRequestId === null || openRequestId === undefined) return;
-    if (panels.some((panel) => panel.id === openRequestId)) {
-      setOpenPanelId(openRequestId);
-    }
-    onOpenRequestHandled?.();
-  }, [openRequestId, onOpenRequestHandled, panels]);
 
   const closePanel = useCallback((options?: { restoreFocus?: boolean }) => {
     setOpenPanelId((current) => {
@@ -70,8 +64,38 @@ export function ArchiveShell({
     });
   }, []);
 
-  const togglePanel = (panelId: string) => {
-    setOpenPanelId((current) => (current === panelId ? null : panelId));
+  // Honor a programmatic request (an empty-state "add your first star" button,
+  // a form that has finished its work), then let the store clear it so it
+  // fires only once.
+  useEffect(() => {
+    if (openRequestId === null || openRequestId === undefined) return;
+    if (openRequestId === CLOSE_PANEL_REQUEST) {
+      closePanel({ restoreFocus: true });
+    } else if (panels.some((panel) => panel.id === openRequestId)) {
+      setOpenPanelId(openRequestId);
+    }
+    onOpenRequestHandled?.();
+  }, [closePanel, openRequestId, onOpenRequestHandled, panels]);
+
+  useBackToClose(openPanelId !== null, closePanel);
+
+  // Whatever floats over the sky needs to know when the sky is covered.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (openPanelId === null) delete root.dataset.panelOpen;
+    else root.dataset.panelOpen = openPanelId;
+    // Opened with a key, the panel is where the next Tab should start; it sits
+    // after every other dock button, which used to be five more presses.
+    if (openPanelId !== null && openedByKey.current) {
+      document.getElementById(`shell-panel-${openPanelId}`)?.focus({ preventScroll: true });
+    }
+    openedByKey.current = false;
+    return () => { delete root.dataset.panelOpen; };
+  }, [openPanelId]);
+
+  const togglePanel = (panelId: string, event: MouseEvent<HTMLButtonElement>) => {
+    openedByKey.current = event.detail === 0;
+    setOpenPanelId(openPanelId === panelId ? null : panelId);
   };
 
   // The canvas skip link targets #archive-dom-navigation, which lives inside
@@ -141,7 +165,7 @@ export function ArchiveShell({
               panel.assistive === true ? 'is-assistive' : '',
             ].filter(Boolean).join(' ')}
             key={panel.id}
-            onClick={() => togglePanel(panel.id)}
+            onClick={(event) => togglePanel(panel.id, event)}
             ref={(element) => {
               if (element === null) dockButtonRefs.current.delete(panel.id);
               else dockButtonRefs.current.set(panel.id, element);
@@ -166,6 +190,7 @@ export function ArchiveShell({
           id={`shell-panel-${panel.id}`}
           key={panel.id}
           role="region"
+          tabIndex={-1}
         >
           {openPanelId === panel.id && (
             <button

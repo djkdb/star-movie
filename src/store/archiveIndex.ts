@@ -1,3 +1,5 @@
+import { isKnownDirector } from '../domain/director';
+import { hangulIndexOf, looseText } from '../domain/hangulMatch';
 import type { Star } from '../domain/models';
 
 /** The ways the archive can be put in order: by when, how good, by whom, with whom, how it felt. */
@@ -78,7 +80,13 @@ export function groupArchive(stars: readonly Star[], index: ArchiveIndex): Archi
         return rated.length === 0 ? [] : [{ key: String(rating), title: `별 ${rating}개`, works: rated }];
       });
     case 'director':
-      return gather(works, (work) => ({ key: work.normalizedDirector, title: work.director }), '');
+      return gather(
+        works,
+        (work) => (isKnownDirector(work.director)
+          ? { key: work.normalizedDirector, title: work.director }
+          : null),
+        '감독을 적지 않은 작품',
+      );
     case 'companion':
       return gather(
         works,
@@ -141,4 +149,17 @@ export function selectNeighbours(
   const at = works.findIndex(({ id }) => id === starId);
   if (at === -1) return { earlier: null, later: null };
   return { earlier: works[at + 1] ?? null, later: works[at - 1] ?? null };
+}
+
+/**
+ * Anything written on a record is a way back to it: the title, who made it,
+ * who it was watched with, or a phrase from that night. Read loosely, so
+ * spacing never matters and `ㄱㅅㅊ` is enough for 기생충.
+ */
+export function matchesSearch(star: Readonly<Star>, query: string): boolean {
+  const loose = looseText(query);
+  if (loose.length === 0) return true;
+  const named = [star.title, isKnownDirector(star.director) ? star.director : '', star.watchedWith ?? ''];
+  return named.some((text) => hangulIndexOf(looseText(text), loose) !== -1)
+    || looseText(star.review).includes(loose);
 }

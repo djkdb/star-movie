@@ -388,7 +388,8 @@ describe('Zustand and persistence atomic integration', () => {
     expect(store.getState().persisted).toEqual(snapshot);
     expect(store.getState().runtime.completionEvents).toEqual([]);
     expect(store.getState().runtime.toastEvents).toHaveLength(6);
-    expect(screen.getAllByText('저장 실패')).toHaveLength(6);
+    // Every failure is kept; three are shown at a time and the rest wait.
+    expect(screen.getAllByText('저장 실패')).toHaveLength(3);
     expect(storage.writeAttempts).toBe(6);
 
     storage.failWrites = false;

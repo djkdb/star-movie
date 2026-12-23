@@ -7,12 +7,13 @@ import {
 } from 'react';
 import { useStore } from 'zustand';
 
+import { isKnownDirector } from '../domain/director';
+import { quotedTitle } from '../domain/korean';
 import { RATING_GLOW_COLORS } from '../domain/ratingGlow';
 import { formatSkyCoordinates } from '../domain/skyCoordinates';
 import { formatWatchedDate, formatWatchedDistance } from '../domain/watchedDateText';
 import { GENRE_STAR_HUES } from '../scene/starVisualModel';
 import { posterUrl } from '../services/tmdbClient';
-import { exportStarCard } from '../share/starCardExporter';
 import { selectNeighbours } from '../store/archiveIndex';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -20,6 +21,7 @@ import {
   calculateCardViewportLayout,
   type CardAnchor,
 } from './cardViewportLayout';
+import { ShareSheet } from './ShareSheet';
 import { useModalFocusTrap } from './useModalFocusTrap';
 import { GenreBadge, RatingDisplay } from './WorkMetadata';
 import {
@@ -69,6 +71,7 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [posterLightboxOpen, setPosterLightboxOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState<CSSProperties>({});
   const closeCard = () => {
@@ -126,13 +129,15 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
     if (star === undefined) return;
 
     const handlePointerDown = (event: PointerEvent) => {
+      // The share sheet stands outside the card but belongs to it.
+      if (event.target instanceof Element && event.target.closest('.share-backdrop') !== null) return;
       if (event.target instanceof Node && !focusTrap.containerRef.current?.contains(event.target)) {
         setPendingDelete(null);
         clearSelection(store, star.id);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || pendingDelete !== null) return;
+      if (event.key !== 'Escape' || pendingDelete !== null || sharing) return;
       event.preventDefault();
       if (posterLightboxOpen) {
         setPosterLightboxOpen(false);
@@ -153,10 +158,11 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [editing, focusTrap.containerRef, pendingDelete, posterLightboxOpen, star, store]);
+  }, [editing, focusTrap.containerRef, pendingDelete, posterLightboxOpen, sharing, star, store]);
 
   useEffect(() => {
     setEditing(false);
+    setSharing(false);
   }, [selectedStarId]);
 
   if (star === undefined || selectedStarId === null) return null;
@@ -174,15 +180,25 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
     const result = pendingDelete.mode === 'hard'
       ? store.getState().commands.hardDelete(star.id)
       : store.getState().commands.softDelete(star.id);
-    if (result.ok) setPendingDelete(null);
+    if (!result.ok) return;
+    setPendingDelete(null);
+    const { commands } = store.getState();
+    if (pendingDelete.mode === 'soft') {
+      commands.pushGentleToast(
+        '블랙홀로 떠나보냈어요',
+        `${quotedTitle(star.title, '은는')} 아카이브의 블랙홀에 남아 있어요.`,
+        { label: '되돌리기', type: 'restore', starId: star.id },
+      );
+    } else {
+      commands.pushGentleToast('별을 지웠어요', `${quotedTitle(star.title, '은는')} 이제 하늘에 없어요.`);
+    }
   };
 
   const distance = formatWatchedDistance(star.watchedDate, new Date());
   const { earlier, later } = selectNeighbours(stars, star.id);
   const flyTo = (starId: string) => {
     setEditing(false);
-    store.getState().commands.requestCameraFocus({ type: 'star', starId });
-    store.setState((state) => ({ runtime: { ...state.runtime, selectedStarId: starId } }));
+    store.getState().commands.openStar(starId);
   };
   const rewatches = star.rewatchCount ?? 0;
   const written = star.review.trim().length > 0;
@@ -199,7 +215,7 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
       aria-labelledby="work-card-title"
       className="work-card"
       onKeyDown={(event) => {
-        if (pendingDelete === null) focusTrap.onKeyDown(event);
+        if (pendingDelete === null && !sharing) focusTrap.onKeyDown(event);
       }}
       ref={focusTrap.containerRef}
       style={{ ...glowStyle, ...viewportStyle }}
@@ -262,10 +278,12 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
             </p>
           )}
           <dl className="work-card-details">
-            <div>
-              <dt>감독</dt>
-              <dd>{star.director}</dd>
-            </div>
+            {isKnownDirector(star.director) && (
+              <div>
+                <dt>감독</dt>
+                <dd>{star.director}</dd>
+              </div>
+            )}
             <div>
               <dt>본 날</dt>
               <dd>
@@ -314,7 +332,7 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
               <PencilIcon size={20} />
               <span>기록 고치기</span>
             </button>
-            <button onClick={() => { void exportStarCard(star); }} type="button">
+            <button onClick={() => setSharing(true)} type="button">
               <ShareIcon size={20} />
               <span>카드로 공유</span>
             </button>
@@ -376,6 +394,8 @@ export function WorkCard({ store, anchor }: WorkCardProps) {
           </button>
         </div>
       )}
+
+      {sharing && <ShareSheet onClose={() => setSharing(false)} star={star} />}
 
       {pendingDelete !== null && (
         <ConfirmDialog
