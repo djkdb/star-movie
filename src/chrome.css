@@ -2521,3 +2521,185 @@ button.watch-month:hover::before {
     transition: none;
   }
 }
+
+/* ---- Names in the sky --------------------------------------- */
+
+.sky-labels {
+  position: absolute;
+  inset: 0;
+  /* The canvas itself sits at 2, over its placeholder. */
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sky-labels span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: rgba(228, 236, 255, 0.86);
+  font-size: var(--t-xs);
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  line-height: 20px;
+  text-shadow: 0 0 6px rgba(2, 4, 14, 0.95), 0 0 14px rgba(2, 4, 14, 0.8);
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* The one being visited says its name aloud. */
+.sky-labels span[data-near='true'] {
+  color: #f4f7ff;
+  font-size: var(--t-lg);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+/* ---- The chronicle, played full length ---------------------- */
+
+:root[data-chronicle] :is(.shell-dock, .sky-utilities, .sky-brand, .gesture-guide, .toast-region, .draft-bar) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chronicle {
+  position: fixed;
+  z-index: 46;
+  inset: 0;
+  display: grid;
+  align-content: end;
+  border: 0;
+  padding: 0 1.5rem calc(max(2rem, env(safe-area-inset-bottom)) + 0.6rem);
+  color: var(--text-primary);
+  background: linear-gradient(180deg, transparent 58%, rgba(3, 5, 14, 0.55) 82%, rgba(3, 5, 14, 0.82));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: backdrop-in 0.6s ease;
+}
+
+:root[data-reel-framing='true'] .chronicle {
+  display: none;
+}
+
+.chronicle-inner {
+  display: grid;
+  width: min(34rem, 100%);
+  margin-inline: auto;
+}
+
+.chronicle-year {
+  font-size: clamp(4.2rem, 21vw, 6.6rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 0.95;
+}
+
+.chronicle-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2rem;
+  margin-top: 0.7rem;
+}
+
+.chronicle-title {
+  overflow: hidden;
+  font-size: var(--t-lg);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chronicle-count {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.chronicle-track {
+  display: flex;
+  gap: 1px;
+  height: 1.1rem;
+  margin-top: 0.8rem;
+}
+
+.chronicle-track i {
+  flex: 1;
+  border-radius: 1px;
+  background: var(--hue);
+  opacity: 0.16;
+  transform: scaleY(0.42);
+  transition: opacity 0.5s ease, transform 0.5s var(--ease-out-soft);
+}
+
+.chronicle-track i[data-lit='true'] {
+  opacity: 1;
+  transform: none;
+}
+
+.chronicle-words {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 26vh;
+  left: 1.5rem;
+  margin: 0;
+  font-size: clamp(1.9rem, 8.4vw, 3.2rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.24;
+  text-align: center;
+  text-shadow: 0 0 2.4rem rgba(3, 5, 14, 0.9);
+  transition: opacity 0.7s ease;
+}
+
+.chronicle-words small {
+  display: block;
+  margin-top: 0.8rem;
+  color: var(--text-secondary);
+  font-size: var(--t-base);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.chronicle [data-shown='false'] {
+  opacity: 0;
+}
+
+.chronicle-inner {
+  transition: opacity 0.7s ease;
+}
+
+.chronicle-inner ~ .chronicle-words {
+  bottom: 13vh;
+}
+
+.chronicle-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.9rem;
+  border: 0;
+  border-radius: var(--r-pill);
+  margin-top: 0.9rem;
+  color: var(--text-primary);
+  background: rgba(130, 156, 220, 0.16);
+  box-shadow: var(--glass-rim-soft);
+  font: inherit;
+  font-size: var(--t-base);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+
+.chronicle-play:hover {
+  background: rgba(130, 156, 220, 0.26);
+}

@@ -14,6 +14,7 @@ import { formatWatchedDate } from '../domain/watchedDateText';
 import { GENRE_STAR_HUES } from '../scene/starVisualModel';
 import { compareByWatchedDate } from '../store/archiveIndex';
 import type { ArchiveStoreApi } from '../store/archiveStore';
+import { ChronicleButton } from './ChroniclePlayer';
 
 /** Below this many a line is a line, not a pattern; the bands stay narrow. */
 const MAX_LINE_WIDTH = 15;
@@ -190,6 +191,7 @@ export function Spectrum({ store }: SpectrumProps) {
           <span>{formatWatchedDate(current.watchedDate)}</span>
         </button>
       )}
+      <ChronicleButton store={store} />
     </section>
   );
 }

@@ -822,9 +822,20 @@ body {
   animation-delay: 0.3s;
 }
 
+/* How to look around waits until there is something to look around: the
+   opening plays first, and hidden rather than merely clear, so a finger
+   reaching for a star is not caught by a guide that is not there yet. */
+@keyframes guide-rise {
+  from {
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
 .app-shell[data-app-ready='true'] .gesture-guide {
-  animation: chrome-rise 0.6s var(--ease-out-soft) both;
-  animation-delay: 0.42s;
+  animation: guide-rise 0.6s var(--ease-out-soft) both;
+  animation-delay: 3.4s;
 }
 
 /* ============================================================

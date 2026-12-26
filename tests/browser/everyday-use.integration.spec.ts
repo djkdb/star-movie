@@ -78,3 +78,28 @@ test('without WebGL the archive opens instead of loading forever', async ({ page
   await panel(page, 'list').locator('.work-row button').first().click();
   await expect(page.locator('.work-card')).toBeVisible();
 });
+
+test.describe('the sky tells its own story', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('stars say which film they are, and a name can be touched', async ({ page }) => {
+    await bootArchive(page, { starCount: 2, firstStarAt: { x: 0, y: 2, z: -6 } });
+    const name = page.locator('.sky-labels span').filter({ hasText: 'Seed Voyage' });
+    await expect(name).toHaveCSS('opacity', '1', { timeout: 30_000 });
+    const box = (await name.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('.work-card')).toContainText('Seed Voyage');
+  });
+
+  test('the chronicle plays over a cleared sky, and back ends it', async ({ page }) => {
+    await bootArchive(page, { starCount: 2 });
+    await page.getByRole('button', { name: '돌아보기', exact: true }).tap();
+    await page.getByRole('button', { name: '처음 본 밤부터 다시 보기' }).tap();
+    await expect(page.getByRole('button', { name: '연대기 그만 보기' })).toBeVisible();
+    await expect(page.locator('.shell-dock')).toBeHidden();
+    await expect(page.locator('.chronicle-title')).toHaveText('Second Signal', { timeout: 20_000 });
+    await page.goBack();
+    await expect(page.locator('.chronicle')).toHaveCount(0);
+    await expect(page.locator('.shell-dock')).toBeVisible();
+  });
+});

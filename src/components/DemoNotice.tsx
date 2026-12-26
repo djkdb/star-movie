@@ -28,6 +28,8 @@ function rememberDeferral(): void {
 
 export interface DemoNoticeProps {
   store: ArchiveStoreApi;
+  /** How long to let the sky speak first; any touch or key ends the wait. */
+  delayMs?: number;
 }
 
 /**
@@ -42,7 +44,7 @@ export interface DemoNoticeProps {
  * thing that wipes an archive. Deferring lasts the session, because until the
  * visitor actually answers, the sky on screen is still not theirs.
  */
-export function DemoNotice({ store }: DemoNoticeProps) {
+export function DemoNotice({ store, delayMs = 0 }: DemoNoticeProps) {
   const [visible, setVisible] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const starCount = useStore(store, (state) => state.persisted.stars.length);
@@ -55,8 +57,26 @@ export function DemoNotice({ store }: DemoNoticeProps) {
   const focusTrap = useModalFocusTrap<HTMLElement>(visible, defer, confirmRef);
 
   useEffect(() => {
-    if (isShowingPlantedDemo() && !deferredThisSession()) setVisible(true);
-  }, []);
+    if (!isShowingPlantedDemo() || deferredThisSession()) return undefined;
+    const still = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (delayMs === 0 || still) {
+      setVisible(true);
+      return undefined;
+    }
+    const events = ['pointerup', 'keydown', 'wheel'] as const;
+    const appear = () => {
+      stopWaiting();
+      setVisible(true);
+    };
+    const timer = window.setTimeout(appear, delayMs);
+    const stopWaiting = () => {
+      window.clearTimeout(timer);
+      events.forEach((event) => window.removeEventListener(event, appear));
+    };
+    events.forEach((event) => window.addEventListener(event, appear));
+    return stopWaiting;
+  }, [delayMs]);
 
   if (!visible) return null;
 

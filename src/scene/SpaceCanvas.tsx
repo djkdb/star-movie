@@ -1,6 +1,18 @@
 import { PerspectiveCamera, TrackballControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type RootState } from '@react-three/fiber';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type MutableRefObject,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useStore } from 'zustand';
 import {
   AdditiveBlending,
@@ -35,13 +47,24 @@ import {
   createBackgroundStars,
   SPACE_BACKGROUND_COLOR,
   SPACE_CAMERA_FOV,
-  SPACE_CAMERA_HOME_POSE,
   SPACE_CAMERA_MAX_DISTANCE,
   TWINKLE_AMPLITUDE,
   type BackgroundLayerDefinition,
 } from './backgroundModel';
 import { ArrivalFlight } from './ArrivalFlight';
 import { CameraRig } from './CameraRig';
+import { CardFraming } from './CardFraming';
+import {
+  buildChronicle,
+  CHRONICLE_FIRST_LIGHT,
+  CHRONICLE_LAST_LIGHT,
+  OPENING_FIRST_LIGHT,
+  OPENING_LAST_LIGHT,
+} from './chronicleModel';
+import type { ChronicleShow } from './chronicleShow';
+import { homePoseFor } from './homeFraming';
+import { labelledStarAt, SkyLabels } from './SkyLabels';
+import type { PointerPress } from './starPicking';
 import { CinematicTour } from './CinematicTour';
 import { registerGalaxyCanvas } from './galaxyCapture';
 import { SceneErrorBoundary } from './SceneErrorBoundary';
@@ -410,6 +433,14 @@ interface SpaceSceneProps {
   reducedMotion: boolean;
   /** Clock origin of the running clip flight, or null when idle. */
   cinematicTourStartedAtMs: number | null;
+  /** The archive catching light in order: at the opening, or on request. */
+  show: ChronicleShow | null;
+  openingClock: MutableRefObject<number>;
+  tourClock: MutableRefObject<number>;
+  /** True until the opening has played, or been cut short. */
+  opening: boolean;
+  onOpened: () => void;
+  labelHostRef: RefObject<HTMLElement | null>;
   activeDragPayload: StarDragPayload | null;
   onBlackholeDrop: (payload: StarDragPayload) => void;
   onBlackholeOpen: () => void;
@@ -428,6 +459,12 @@ function SpaceScene({
   reducedMotion,
   activeDragPayload,
   cinematicTourStartedAtMs,
+  show,
+  openingClock,
+  tourClock,
+  opening,
+  onOpened,
+  labelHostRef,
   onBlackholeDrop,
   onBlackholeOpen,
   onStarDragStart,
@@ -438,6 +475,10 @@ function SpaceScene({
   const speeds = getTrackballSpeeds(coarsePointer);
   const pointerParallaxEnabled = !reducedMotion && !coarsePointer;
   const pointerOffsetRef = useRef({ x: 0, y: 0 });
+  const hoveredRef = useRef<string | null>(null);
+  const skyOriginRef = useRef<Group>(null);
+  const aspect = useThree(({ size }) => size.width / Math.max(size.height, 1));
+  const homePose = useMemo(() => homePoseFor(aspect), [aspect]);
   const selectStar = useCallback((starId: string) => {
     const state = store.getState();
     // While a constellation is being named, stars are out of reach.
@@ -489,6 +530,7 @@ function SpaceScene({
       <VisibilityClock paused={reducedMotion}>
         <SkyDome coarsePointer={coarsePointer} sky={sky} />
         <ParallaxGroup enabled={pointerParallaxEnabled} offsetRef={pointerOffsetRef}>
+        <group ref={skyOriginRef} />
         {backgroundLayers.map((definition) => (
           <BackgroundLayer definition={definition} key={definition.kind} />
         ))}
@@ -522,9 +564,11 @@ function SpaceScene({
           constellations={viewModel.archiveContent.constellations}
           draft={constellationDraft}
           reducedMotion={reducedMotion}
+          show={show}
           stars={viewModel.archiveContent.stars}
         />
         <StarRenderer
+          hoveredRef={hoveredRef}
           onDragEnd={onStarDragEnd}
           onDragStart={onStarDragStart}
           onSelect={selectStar}
@@ -532,6 +576,7 @@ function SpaceScene({
           reducedMotion={reducedMotion}
           selectedGenres={selectedGenres}
           selectedStarId={selectedStarId}
+          show={show}
           stars={viewModel.archiveContent.stars}
         />
         {/* Mounted for an empty archive too. It used to wait for the first
@@ -586,22 +631,40 @@ function SpaceScene({
         selectedStarId={selectedStarId}
         stars={viewModel.archiveContent.stars}
       />
-      </VisibilityClock>
-      {/* The scripted flight recorded into the shareable clip. It writes the
-          camera directly, so it is mounted after the rig that would otherwise
-          tween against it. */}
+      {/* The chronicle at full length. It writes the camera directly, so it is
+          mounted after the rig that would otherwise tween against it. */}
       <CinematicTour
+        clock={tourClock}
         controlsRef={controlsRef}
+        homePose={homePose}
         onFinished={() => store.getState().commands.stopCinematicTour()}
         startedAtMs={cinematicTourStartedAtMs}
       />
-      {/* The opening ride in from deep space. Skipped entirely under reduced
-          motion, and any input drops the viewer straight into the home view. */}
-      <ArrivalFlight
-        controlsRef={controlsRef}
-        enabled={!reducedMotion && cinematicTourStartedAtMs === null}
-        homePose={SPACE_CAMERA_HOME_POSE}
+      {/* The same story in one breath, as the app opens. Skipped entirely
+          under reduced motion, and any input drops the viewer straight into
+          the home view. */}
+      {opening && cinematicTourStartedAtMs === null && (
+        <ArrivalFlight
+          clock={openingClock}
+          controlsRef={controlsRef}
+          enabled={!reducedMotion}
+          homePose={homePose}
+          onCompleted={onOpened}
+        />
+      )}
+      <CardFraming reading={selectedStarId !== null} />
+      {/* Last, so the names are placed by the camera this frame is drawn with. */}
+      <SkyLabels
+        hostRef={labelHostRef}
+        hoveredRef={hoveredRef}
+        originRef={skyOriginRef}
+        quiet={selectedStarId !== null}
+        reducedMotion={reducedMotion}
+        selectedGenres={selectedGenres}
+        show={show}
+        stars={viewModel.archiveContent.stars}
       />
+      </VisibilityClock>
     </>
   );
 }
@@ -654,6 +717,29 @@ export function SpaceCanvas({
   const [activeDragPayload, setActiveDragPayload] = useState<StarDragPayload | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingBlackholeMove | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
+  const labelHostRef = useRef<HTMLDivElement>(null);
+  const openingClock = useRef(0);
+  const tourClock = useRef(0);
+  const [opening, setOpening] = useState(!reducedMotion);
+  const pressRef = useRef<PointerPress | null>(null);
+  // The names are drawn over the canvas but must not get between a finger and
+  // the sky it is turning, so a touch on one is worked out here, afterwards,
+  // and only when it did not land on a star.
+  const openNamedStar = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    const press = pressRef.current;
+    pressRef.current = null;
+    if (press === null || performance.now() - press.at > 400
+      || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) return;
+    const starId = labelledStarAt(labelHostRef.current, event.clientX, event.clientY);
+    const { runtime, commands } = store.getState();
+    if (starId !== null && runtime.selectedStarId === null) commands.openStar(starId);
+  }, [store]);
+  const endOpening = useCallback(() => setOpening(false), []);
+  useLayoutEffect(() => {
+    if (cinematicTour === null) return;
+    tourClock.current = 0;
+    setOpening(false);
+  }, [cinematicTour]);
   // The archive is one place. Opening it from the hole turns to its shelf in
   // the panel rather than raising a second, separate copy of the same list.
   const openBlackholeShelf = useCallback(() => {
@@ -667,6 +753,23 @@ export function SpaceCanvas({
     () => createSpaceSceneViewModel(persisted, hasPersistedRegistration),
     [hasPersistedRegistration, persisted],
   );
+  const shownStars = viewModel.archiveContent.stars;
+  const touring = cinematicTour !== null;
+  const show = useMemo<ChronicleShow | null>(() => {
+    if (reducedMotion || shownStars.length === 0) return null;
+    if (touring) {
+      return {
+        chronicle: buildChronicle(shownStars, CHRONICLE_FIRST_LIGHT, CHRONICLE_LAST_LIGHT),
+        clock: tourClock,
+      };
+    }
+    return opening
+      ? {
+          chronicle: buildChronicle(shownStars, OPENING_FIRST_LIGHT, OPENING_LAST_LIGHT),
+          clock: openingClock,
+        }
+      : null;
+  }, [opening, reducedMotion, shownStars, touring]);
 
   // Central free-viewpoint return: any non-null→null transition of the selected
   // star (close button, ESC, outside click, soft/hard delete, DOM navigation)
@@ -734,6 +837,10 @@ export function SpaceCanvas({
         data-orbit-one-touch={ORBIT_TOUCH_GESTURES.ONE}
         data-orbit-two-touch={ORBIT_TOUCH_GESTURES.TWO}
         data-scene-ready={sceneReady ? 'true' : 'false'}
+        onPointerDown={(event) => {
+          pressRef.current = { x: event.clientX, y: event.clientY, at: performance.now() };
+        }}
+        onPointerUp={openNamedStar}
         ref={canvasRegionRef}
         tabIndex={-1}
       >
@@ -769,30 +876,44 @@ export function SpaceCanvas({
                     onSceneReady?.();
                   }}
                 />
-                <FpsDegradationMonitor
-                  onWindowMeasured={onFpsWindowMeasured}
-                  store={store}
-                />
+                {/* The opening fills the frame with the hole while shaders are
+                    still compiling, and the chronicle starts there too. Judging
+                    a device by that would strip the sky of detail it can draw
+                    perfectly well a moment later. */}
+                {!opening && !touring && (
+                  <FpsDegradationMonitor
+                    onWindowMeasured={onFpsWindowMeasured}
+                    store={store}
+                  />
+                )}
                 <SpaceScene
                   activeDragPayload={activeDragPayload}
                   cinematicTourStartedAtMs={cinematicTour?.startedAtMs ?? null}
                   constellationDraft={constellationDraft}
+                  labelHostRef={labelHostRef}
                   onBlackholeDrop={requestBlackholeMove}
                   onBlackholeOpen={openBlackholeShelf}
                   onStarDragEnd={endStarDrag}
                   onStarDragStart={startStarDrag}
+                  onOpened={endOpening}
+                  opening={opening}
+                  openingClock={openingClock}
                   pendingCameraRequest={pendingCameraRequest}
                   qualityLevel={qualityLevel}
                   reducedMotion={reducedMotion}
                   selectedGenres={selectedGenres}
                   selectedStarId={selectedStarId}
+                  show={show}
                   store={store}
+                  tourClock={tourClock}
                   viewModel={viewModel}
                 />
               </>
             ) : null}
           </Canvas>
         </SceneErrorBoundary>
+        {/* Every work here is already listed for assistive tech elsewhere. */}
+        <div aria-hidden="true" className="sky-labels" ref={labelHostRef} />
       </section>
 
       {pendingMove !== null && (

@@ -1,38 +1,23 @@
-// The clip only works if its timing does: captions must never overlap, the
-// camera must never jump, and the container must be the most shareable one
-// the browser can actually mux.
+// The clip only works if its timing does: captions must never overlap, and the
+// container must be the most shareable one the browser can actually mux. The
+// flight itself is covered with the chronicle.
 
 import { describe, expect, it } from 'vitest';
 
+import { CHRONICLE_FIRST_LIGHT, CHRONICLE_LAST_LIGHT } from './chronicleModel';
 import {
   buildReelCaptions,
   captionAt,
   captionOpacity,
   pickReelMimeType,
-  reelCameraAt,
   reelExtension,
   reelFilename,
   REEL_DURATION_MS,
   type ReelStats,
 } from './reelCaptureModel';
 
-const FULL: ReelStats = {
-  starCount: 42,
-  genreCount: 6,
-  topGenre: 'SF',
-  averageRating: 4.25,
-  constellationCount: 3,
-  planetCount: 7,
-};
-
-const EMPTY: ReelStats = {
-  starCount: 0,
-  genreCount: 0,
-  topGenre: null,
-  averageRating: null,
-  constellationCount: 0,
-  planetCount: 0,
-};
+const FULL: ReelStats = { starCount: 42 };
+const EMPTY: ReelStats = { starCount: 0 };
 
 describe('reel captions', () => {
   it('opens on a hook within the first frames, not on a logo', () => {
@@ -54,23 +39,15 @@ describe('reel captions', () => {
     }
   });
 
-  it('reports the real numbers and degrades to an invitation on an empty archive', () => {
-    const full = buildReelCaptions(FULL);
-    expect(full.some((caption) => caption.headline === '42편')).toBe(true);
-    expect(full.some((caption) => caption.headline === 'SF')).toBe(true);
-    // 4.25 is presented at one decimal, never as a raw float.
-    expect(full.some((caption) => caption.sub.includes('4.3점'))).toBe(true);
-
-    const empty = buildReelCaptions(EMPTY);
-    expect(empty.some((caption) => caption.headline === '0편')).toBe(true);
-    expect(empty.some((caption) => caption.sub.includes('점'))).toBe(false);
+  it('closes on the real number, or an invitation when there is none', () => {
+    expect(buildReelCaptions(FULL).at(-1)!.headline).toBe('42편의 밤하늘');
+    expect(buildReelCaptions(EMPTY).at(-1)!.headline).toContain('기다리는 중');
   });
 
-  it('resolves the card showing at a moment, and nothing in the gaps', () => {
+  it('leaves the years to speak for themselves in between', () => {
     const captions = buildReelCaptions(FULL);
     expect(captionAt(captions, 1_000)?.headline).toContain('밤하늘');
-    expect(captionAt(captions, 4_000)?.headline).toBe('42편');
-    expect(captionAt(captions, 3_200)).toBeNull();
+    expect(captionAt(captions, (CHRONICLE_FIRST_LIGHT + CHRONICLE_LAST_LIGHT) * 500)).toBeNull();
     expect(captionAt(captions, REEL_DURATION_MS + 1)).toBeNull();
   });
 
@@ -82,37 +59,6 @@ describe('reel captions', () => {
     expect(captionOpacity(caption, caption.toMs - 200)).toBeCloseTo(0.5, 2);
     expect(captionOpacity(caption, caption.toMs)).toBe(0);
     expect(captionOpacity(caption, caption.fromMs - 1)).toBe(0);
-  });
-});
-
-describe('reel camera path', () => {
-  it('stays continuous — no frame-to-frame jump the eye would read as a cut', () => {
-    const step = 1000 / 30;
-    let previous = reelCameraAt(0);
-    for (let ms = step; ms <= REEL_DURATION_MS; ms += step) {
-      const current = reelCameraAt(ms);
-      expect(Math.abs(current.azimuth - previous.azimuth)).toBeLessThan(0.08);
-      expect(Math.abs(current.distance - previous.distance)).toBeLessThan(1.2);
-      expect(Math.abs(current.elevation - previous.elevation)).toBeLessThan(0.03);
-      previous = current;
-    }
-  });
-
-  it('travels — it must not be a static shot dressed up as a flight', () => {
-    const start = reelCameraAt(0);
-    const middle = reelCameraAt(REEL_DURATION_MS / 2);
-    const end = reelCameraAt(REEL_DURATION_MS);
-    expect(middle.azimuth).toBeGreaterThan(start.azimuth);
-    expect(end.azimuth).toBeGreaterThan(middle.azimuth);
-    // Descends into the field, then pulls back out for the closing card.
-    expect(middle.distance).toBeLessThan(start.distance);
-    expect(end.distance).toBeGreaterThan(middle.distance);
-  });
-
-  it('clamps outside the clip rather than extrapolating off into space', () => {
-    expect(reelCameraAt(-5_000)).toEqual(reelCameraAt(0));
-    expect(reelCameraAt(REEL_DURATION_MS * 3)).toEqual(reelCameraAt(REEL_DURATION_MS));
-    expect(reelCameraAt(Number.NaN).distance).toBeGreaterThan(0);
   });
 });
 

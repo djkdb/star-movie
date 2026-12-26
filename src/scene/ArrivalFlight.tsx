@@ -1,11 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { PerspectiveCamera } from 'three';
 
 import { SPACE_CAMERA_FOV } from './backgroundModel';
 import type { CameraControlsLike } from './CameraRig';
 import type { CameraPose } from './cameraMath';
-import { sampleArrivalFlight } from './arrivalFlightModel';
+import { OPENING_SECONDS, sampleArrivalFlight } from './arrivalFlightModel';
 
 /** Input that cuts the arrival short — the viewer wants to fly it themselves. */
 const SKIP_EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart'] as const;
@@ -21,13 +21,16 @@ const MAX_FRAME_STEP_SECONDS = 1 / 30;
 export interface ArrivalFlightProps {
   homePose: CameraPose;
   controlsRef: RefObject<CameraControlsLike | null>;
+  /** Seconds into the opening, shared with the stars that light up during it. */
+  clock: MutableRefObject<number>;
   /** False under reduced motion: the home framing is simply there on arrival. */
   enabled?: boolean;
   onCompleted?: () => void;
 }
 
 /**
- * Flies the camera in from deep space to the home framing once, on mount.
+ * Plays the opening once, on mount: the camera out of the hole to the home
+ * framing, and the clock the stars catch light by.
  *
  * The pose is written the same way CameraRig writes one — set the camera,
  * set the controls target, then `controls.update()` — so the trackball
@@ -38,11 +41,12 @@ export interface ArrivalFlightProps {
 export function ArrivalFlight({
   homePose,
   controlsRef,
+  clock,
   enabled = true,
   onCompleted,
 }: ArrivalFlightProps) {
   const camera = useThree((state) => state.camera);
-  const elapsedRef = useRef(0);
+  const landedRef = useRef(false);
   const finishedRef = useRef(false);
   const skippedRef = useRef(false);
 
@@ -62,27 +66,30 @@ export function ArrivalFlight({
   useFrame((_, deltaSeconds) => {
     if (!enabled || finishedRef.current) return;
 
-    elapsedRef.current += Math.min(deltaSeconds, MAX_FRAME_STEP_SECONDS);
-    const sample = sampleArrivalFlight(elapsedRef.current, homePose);
-    const landed = sample.completed || skippedRef.current;
-    const pose = landed ? homePose : sample.pose;
-    const fov = landed ? SPACE_CAMERA_FOV : sample.fov;
+    clock.current += Math.min(deltaSeconds, MAX_FRAME_STEP_SECONDS);
+    if (!landedRef.current) {
+      const sample = sampleArrivalFlight(clock.current, homePose);
+      const landed = sample.completed || skippedRef.current;
+      const pose = landed ? homePose : sample.pose;
+      const fov = landed ? SPACE_CAMERA_FOV : sample.fov;
 
-    camera.position.set(pose.position.x, pose.position.y, pose.position.z);
-    if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
+      camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+      if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+
+      const controls = controlsRef.current;
+      if (controls === null) {
+        camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+      } else {
+        controls.target.set(pose.target.x, pose.target.y, pose.target.z);
+        controls.update();
+      }
+      landedRef.current = landed;
     }
 
-    const controls = controlsRef.current;
-    if (controls === null) {
-      camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
-    } else {
-      controls.target.set(pose.target.x, pose.target.y, pose.target.z);
-      controls.update();
-    }
-
-    if (landed) {
+    if (skippedRef.current || clock.current >= OPENING_SECONDS) {
       finishedRef.current = true;
       onCompleted?.();
     }

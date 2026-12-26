@@ -38,6 +38,8 @@ const FIXED_STARS: readonly Star[] = [
 
 export interface ArchiveFixtureOptions {
   starCount?: 0 | 1 | 2;
+  /** Moves the first star, for tests that need it in plain view. */
+  firstStarAt?: Star['position'];
 }
 
 export function createArchiveFixture(
@@ -46,7 +48,10 @@ export function createArchiveFixture(
   const persisted = createDefaultPersistedStore();
   persisted.stars = FIXED_STARS
     .slice(0, options.starCount ?? 2)
-    .map((star) => ({ ...star, position: { ...star.position } }));
+    .map((star, index) => ({
+      ...star,
+      position: { ...(index === 0 ? options.firstStarAt ?? star.position : star.position) },
+    }));
   return persisted;
 }
 

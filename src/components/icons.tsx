@@ -109,6 +109,14 @@ export function CloseIcon({ size }: { size?: number }) {
   );
 }
 
+export function PlayIcon({ size }: { size?: number }) {
+  return (
+    <Mark size={size}>
+      <path d="M8 5.5 L18.5 12 L8 18.5 Z" fill="currentColor" />
+    </Mark>
+  );
+}
+
 export function PencilIcon({ size }: { size?: number }) {
   return (
     <Mark size={size}>

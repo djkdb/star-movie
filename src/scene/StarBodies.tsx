@@ -13,10 +13,12 @@ import {
 } from 'three';
 
 import type { Genre, QualityLevel, Star } from '../domain/models';
+import type { ChronicleShow } from './chronicleShow';
 import { resolveGenreOpacity } from './genreSpotlight';
 import { STAR_AGE_SETTLED, StarLifeTracker } from './starLifeModel';
 import { getStarInstancePhase } from './starRendererModel';
 import {
+  STAR_BIRTH_SECONDS,
   STAR_CORONA_FRAGMENT_SHADER,
   STAR_CORONA_VERTEX_SHADER,
   STAR_SURFACE_FRAGMENT_SHADER,
@@ -60,6 +62,20 @@ export interface StarBodiesProps {
   hoveredStarId: string | null;
   reducedMotion: boolean;
   qualityLevel: QualityLevel;
+  /** A chronicle in progress decides when each star catches light. */
+  show?: ChronicleShow | null;
+}
+
+/** Light gathers for this long before a star ignites. */
+const GATHER_SECONDS = 1.15;
+
+/** Where a star is in its birth, on the chronicle's clock; see `ageOf`. */
+function ageInShow(show: ChronicleShow, id: string): number | null {
+  const at = show.chronicle.atById.get(id);
+  if (at === undefined) return STAR_AGE_SETTLED;
+  const age = show.clock.current - (at - GATHER_SECONDS);
+  if (age < 0) return null;
+  return age >= STAR_BIRTH_SECONDS ? STAR_AGE_SETTLED : age;
 }
 
 interface StarMaterials {
@@ -175,6 +191,7 @@ export function StarBodies({
   hoveredStarId,
   reducedMotion,
   qualityLevel,
+  show = null,
 }: StarBodiesProps) {
   const elapsedVisibleSeconds = useVisibleElapsedSeconds();
   const life = useRef(new StarLifeTracker());
@@ -220,7 +237,9 @@ export function StarBodies({
       if (Math.abs(present - lit) < 0.003) present = lit;
       presence.current.set(star.id, present);
 
-      const age = reducedMotion ? STAR_AGE_SETTLED : life.current.ageOf(star.id, now);
+      const age = reducedMotion ? STAR_AGE_SETTLED
+        : show !== null ? ageInShow(show, star.id)
+          : life.current.ageOf(star.id, now);
       const transform = sampleStarRenderTransform(
         star,
         now,

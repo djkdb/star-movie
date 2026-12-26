@@ -8,6 +8,7 @@ import { AddWorkForm } from './components/AddWorkForm';
 import { ArchiveDomNavigation } from './components/ArchiveDomNavigation';
 import { ArchiveShell, type ShellPanelDefinition } from './components/ArchiveShell';
 import { ArchivePanel } from './components/ArchivePanel';
+import { ChroniclePlayer } from './components/ChroniclePlayer';
 import { CloudSyncPanel } from './components/CloudSyncPanel';
 import { WelcomeGate } from './components/WelcomeGate';
 import { DataTransferPanel } from './components/DataTransferPanel';
@@ -102,6 +103,9 @@ const DOCK_ICONS = {
     </DockGlyph>
   ),
 } as const;
+
+/** Once the opening has landed and its stars are alight. */
+const DEMO_NOTICE_DELAY_MS = 5_200;
 
 let browserStore: ArchiveStoreApi | null = null;
 
@@ -302,12 +306,14 @@ export function App({ store }: AppProps) {
         openRequestId={requestedPanelId}
         panels={panels}
       />
-      <DemoNotice store={archiveStore} />
+      {/* Let the sky make its own entrance before anything is said over it. */}
+      <DemoNotice delayMs={DEMO_NOTICE_DELAY_MS} store={archiveStore} />
       <WelcomeGate store={archiveStore} />
       <CursorSpotlight />
       <WorkCard store={archiveStore} />
       <GestureGuide store={archiveStore} />
       <DraftBar store={archiveStore} />
+      <ChroniclePlayer store={archiveStore} />
       <SkyUtilities store={archiveStore} />
       <AchievementPanel store={archiveStore} />
       <ToastRegion store={archiveStore} />

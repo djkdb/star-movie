@@ -1,9 +1,10 @@
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Group } from 'three';
 
 import type { Genre, QualityLevel, Star } from '../domain/models';
+import type { ChronicleShow } from './chronicleShow';
 import { resolveGenreOpacity } from './genreSpotlight';
 import { IndividualStarMesh } from './IndividualStarMesh';
 import { InstancedStarField } from './InstancedStarField';
@@ -27,6 +28,9 @@ export interface StarRendererProps {
   onSelect: (starId: string) => void;
   onDragStart?: (payload: StarDragPayload) => void;
   onDragEnd?: (payload: StarDragPayload) => void;
+  show?: ChronicleShow | null;
+  /** Kept up to date with the star under the pointer, without a re-render. */
+  hoveredRef?: MutableRefObject<string | null>;
 }
 
 /** One title label for the whole sky, carried to whichever star is hovered. */
@@ -91,14 +95,17 @@ export function StarRenderer({
   onSelect,
   onDragStart,
   onDragEnd,
+  show = null,
+  hoveredRef,
 }: StarRendererProps) {
   const [hoveredStarId, setHoveredStarId] = useState<string | null>(null);
   const [labelStarId, setLabelStarId] = useState<string | null>(null);
   const changeHover = useCallback((starId: string | null) => {
     setHoveredStarId(starId);
+    if (hoveredRef !== undefined) hoveredRef.current = starId;
     // The label keeps its last star while it fades, instead of blanking.
     if (starId !== null) setLabelStarId(starId);
-  }, []);
+  }, [hoveredRef]);
 
   useEffect(() => {
     if (hoveredStarId !== null && !stars.some(({ id }) => id === hoveredStarId)) {
@@ -118,6 +125,7 @@ export function StarRenderer({
         reducedMotion={reducedMotion}
         selectedGenres={selectedGenres}
         selectedStarId={selectedStarId}
+        show={show}
         stars={stars}
       />
       {getStarRenderMode(stars.length) === 'instanced' ? (

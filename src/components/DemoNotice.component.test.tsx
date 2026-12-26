@@ -2,9 +2,9 @@
 // silently begins with fifteen films they never watched — and its confirm
 // button destroys data, so what must NOT clear matters as much as what does.
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultStore } from '../domain/defaultState';
 import { createDemoSeedPersistedStore } from '../domain/demoSeedState';
@@ -110,5 +110,24 @@ describe('DemoNotice', () => {
     render(<DemoNotice store={store} />);
 
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('lets the opening play out first, unless somebody is already reaching in', () => {
+    vi.useFakeTimers();
+    try {
+      window.localStorage.setItem(MARK, 'true');
+      const { unmount } = render(<DemoNotice delayMs={5_000} store={store} />);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      act(() => { vi.advanceTimersByTime(5_000); });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      unmount();
+
+      render(<DemoNotice delayMs={5_000} store={store} />);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.pointerUp(window);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

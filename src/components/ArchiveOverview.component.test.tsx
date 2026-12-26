@@ -195,7 +195,7 @@ describe('HUD, AchievementPanel, GenreFilter and ListView', () => {
 
     expect(screen.getByRole('button', { name: '업적 1/6' })).toBeInTheDocument();
     expect(screen.getByText('업적 해금: Christopher Nolan 마스터')).toBeInTheDocument();
-    expect(screen.getByText(unlockEvent.payload.description)).toBeInTheDocument();
+    expect(screen.getByText('돌아보기의 업적에서 언제든 볼 수 있어요.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '업적 1/6' }));
     expect(screen.getByText('10/10')).toBeInTheDocument();

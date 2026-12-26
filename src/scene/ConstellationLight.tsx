@@ -194,6 +194,8 @@ export interface ConstellationLightProps {
   litSince: number | null;
   /** Segments that were lit before that; the light picks up where they end. */
   litSegments?: number;
+  /** In a chronicle, its clock and the moment the figure is complete. */
+  cue?: { clock: MutableRefObject<number>; at: number } | null;
 }
 
 /**
@@ -211,6 +213,7 @@ export function ConstellationLight({
   handle,
   litSince,
   litSegments = 0,
+  cue = null,
 }: ConstellationLightProps) {
   const size = useThree((state) => state.size);
   const segments = Math.max(starColors.length - 1, 0);
@@ -311,9 +314,11 @@ export function ConstellationLight({
       Math.max(IGNITION_MIN_SECONDS, (total - already) / IGNITION_SPEED),
     );
     // Runs on past the last star, so the brightness of arriving drains away.
-    uniforms.uLit!.value = litSince === null || reducedMotion
+    const since = cue !== null ? cue.clock.current - cue.at
+      : litSince === null ? null : elapsed.current - litSince;
+    uniforms.uLit!.value = since === null || reducedMotion
       ? 1e6
-      : already + ((elapsed.current - litSince) / seconds) * (total - already + 4);
+      : already + (since / seconds) * (total - already + 4);
 
     const target = hovered ? 1 : 0;
     const lift = uniforms.uLift!.value as number;

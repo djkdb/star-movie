@@ -9,7 +9,7 @@ export const TAP_MAX_MS = 700;
  * few pixels across from the home view, far below what a finger can hit.
  */
 export const STAR_HIT_RADIUS_SCALE = 3;
-export const STAR_HIT_RADIUS_MIN = 2.4;
+export const STAR_HIT_RADIUS_MIN = 3;
 
 export function starHitRadius(visibleRadius: number): number {
   return Math.max(visibleRadius * STAR_HIT_RADIUS_SCALE, STAR_HIT_RADIUS_MIN);

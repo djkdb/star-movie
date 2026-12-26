@@ -11,6 +11,7 @@ import {
   sampleConstellationLinePoints,
   type ConstellationLineViewModel,
 } from './constellationRendererModel';
+import type { ChronicleShow } from './chronicleShow';
 import { ConstellationLight, type ConstellationLightHandle } from './ConstellationLight';
 import { getStarInstancePhase } from './starRendererModel';
 import { getStarAppearance } from './starVisualModel';
@@ -29,13 +30,18 @@ interface ActiveConstellationLineProps {
   reducedMotion: boolean;
   /** When it was joined, if that was while we were watching. */
   litSince: number | null;
+  show: ChronicleShow | null;
 }
+
+/** In a chronicle a figure draws itself once its last star is alight. */
+const FIGURE_AFTER_STAR_SECONDS = 0.7;
 
 function ActiveConstellationLine({
   line,
   activeStars,
   reducedMotion,
   litSince,
+  show,
 }: ActiveConstellationLineProps) {
   const pick = useTapReveal();
   const hovered = pick.revealedId !== null;
@@ -45,6 +51,11 @@ function ActiveConstellationLine({
   const labelGroupRef = useRef<Group>(null);
   const elapsedVisibleSeconds = useVisibleElapsedSeconds();
   const starColors = useMemo(() => activeStars.map(streamColor), [activeStars]);
+  const cue = useMemo(() => (show === null ? null : {
+    clock: show.clock,
+    at: Math.max(...activeStars.map(({ id }) => show.chronicle.atById.get(id) ?? 0))
+      + FIGURE_AFTER_STAR_SECONDS,
+  }), [activeStars, show]);
   const phase = (getStarInstancePhase(line.id) / (Math.PI * 2)) % 1;
 
   const setMainRef = useCallback((node: LineHandle | null) => {
@@ -81,6 +92,7 @@ function ActiveConstellationLine({
         handle={lightRef}
         hovered={hovered}
         phase={phase}
+        cue={cue}
         litSince={litSince}
         reducedMotion={reducedMotion}
         starColors={starColors}
@@ -169,6 +181,7 @@ export interface ConstellationRendererProps {
   constellations: readonly Constellation[];
   draft: Readonly<ConstellationDraft>;
   reducedMotion: boolean;
+  show?: ChronicleShow | null;
 }
 
 export function ConstellationRenderer({
@@ -176,6 +189,7 @@ export function ConstellationRenderer({
   constellations,
   draft,
   reducedMotion,
+  show = null,
 }: ConstellationRendererProps) {
   const lines = useMemo(
     () => createConstellationLineViewModels(constellations, stars),
@@ -221,6 +235,7 @@ export function ConstellationRenderer({
           line={line}
           litSince={litSince.get(line.id) ?? null}
           reducedMotion={reducedMotion}
+          show={show}
         />
       ))}
       {draftStars.length >= 2 && (

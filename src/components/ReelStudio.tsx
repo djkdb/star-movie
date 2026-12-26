@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 
 import { awaitReelFonts, canRecordReel, recordReel, type ReelFailure } from '../scene/reelCapture';
-import { REEL_DURATION_MS, type ReelStats } from '../scene/reelCaptureModel';
+import {
+  buildChronicle,
+  CHRONICLE_FIRST_LIGHT,
+  CHRONICLE_LAST_LIGHT,
+} from '../scene/chronicleModel';
+import { REEL_DURATION_MS } from '../scene/reelCaptureModel';
 import type { ArchiveStoreApi } from '../store/archiveStore';
-import { selectHudViewModel } from '../store/selectors';
 
 export interface ReelStudioProps {
   store: ArchiveStoreApi;
@@ -31,7 +35,6 @@ const FAILURE_MESSAGE: Record<ReelFailure, string> = {
 
 export function ReelStudio({ store }: ReelStudioProps) {
   const persisted = useStore(store, (state) => state.persisted);
-  const runtime = useStore(store, (state) => state.runtime);
   const [recording, setRecording] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
@@ -48,15 +51,7 @@ export function ReelStudio({ store }: ReelStudioProps) {
     setProgress(0);
     setStatus(null);
 
-    const hud = selectHudViewModel({ persisted, runtime });
-    const stats: ReelStats = {
-      starCount: hud.activeWorkCount,
-      genreCount: new Set(persisted.stars.map(({ genre }) => genre)).size,
-      topGenre: hud.topGenres[0] ?? null,
-      averageRating: hud.averageRating,
-      constellationCount: persisted.constellations.length,
-      planetCount: persisted.planetCollection.planets.length,
-    };
+    const { stars } = persisted;
 
     document.documentElement.setAttribute(FRAMING_ATTRIBUTE, 'true');
     // Let the renderer resize into the vertical frame, and get the caption
@@ -75,7 +70,8 @@ export function ReelStudio({ store }: ReelStudioProps) {
     let result: Awaited<ReturnType<typeof recordReel>>;
     try {
       result = await recordReel({
-        stats,
+        stats: { starCount: stars.length },
+        chronicle: buildChronicle(stars, CHRONICLE_FIRST_LIGHT, CHRONICLE_LAST_LIGHT),
         startedAtMs,
         onProgress: (value) => {
           if (mounted.current) setProgress(value);
@@ -96,14 +92,14 @@ export function ReelStudio({ store }: ReelStudioProps) {
         ? `${result.filename} 저장 완료. 인스타그램 릴스에 그대로 올릴 수 있어요.`
         : FAILURE_MESSAGE[result.reason],
     );
-  }, [persisted, runtime, store]);
+  }, [persisted, store]);
 
   return (
     <section aria-labelledby="reel-studio-heading" className="reel-studio">
       <h3 id="reel-studio-heading">릴스용 영상</h3>
       <p className="reel-studio-intro">
-        내 밤하늘 위로 카메라가 {Math.round(REEL_DURATION_MS / 1000)}초 동안 날아가는 세로 영상(9:16)을
-        만듭니다. 기록한 작품 수와 최다 장르가 자막으로 들어가요.
+        본 순서대로 별이 켜지는 {Math.round(REEL_DURATION_MS / 1000)}초짜리 세로 영상(9:16)을 만듭니다.
+        블랙홀에서 시작해 내 하늘 전체로 물러나요.
       </p>
 
       <button

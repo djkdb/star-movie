@@ -58,8 +58,10 @@ function toastContent(event: Readonly<{ type: string; payload: Readonly<Record<s
   if (event.type === 'achievement-unlocked') {
     const name = stringPayload(event.payload, 'name') ?? '업적';
     return {
+      // The description is written as a goal ("10편 기록하세요"), which reads as
+      // an order when it arrives on the achievement it describes.
       title: `업적 해금: ${name}`,
-      message: stringPayload(event.payload, 'description') ?? '새 업적을 달성했어요.',
+      message: '돌아보기의 업적에서 언제든 볼 수 있어요.',
       variant: 'unlock',
     };
   }

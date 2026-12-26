@@ -39,6 +39,15 @@ const BIRTH_GLSL = /* glsl */ `
     return mix(gather, max(spring, 0.05), step(BIRTH_IGNITE, age));
   }
 
+  // How much of the light is still pouring off the surface. Shorter than the
+  // flash around it: held as long, it hid the new sun behind a plain white disc
+  // for the very half second everybody is looking at it.
+  float birthGlare(float age) {
+    if (age < 0.0) return 0.0;
+    float t = age - BIRTH_IGNITE;
+    return smoothstep(-0.1, 0.0, t) * exp(-max(t, 0.0) * 6.5);
+  }
+
   float birthFlash(float age) {
     if (age < 0.0) return 0.0;
     float t = age - BIRTH_IGNITE;
@@ -128,7 +137,8 @@ export const STAR_SURFACE_FRAGMENT_SHADER = /* glsl */ `
       float belt = smoothstep(0.75, 0.3, abs(abs(p.y) - 0.38) * 1.6);
       spot = smoothstep(0.3, 0.56, gnoise(q * 0.72 + 4.7) + churn * 0.22) * belt;
       float detail = 0.42 + 0.22 * granule + 0.78 * churn + 0.42 * filament;
-      heat = mix(heat, detail - spot * 0.62, close);
+      // Kept well short of black: at full depth a large spot read as a hole.
+      heat = mix(heat, detail - spot * 0.4, close);
     }
 
     // Blackbody-style ramp through the star's own hue: ember, body, white.
@@ -155,7 +165,10 @@ export const STAR_SURFACE_FRAGMENT_SHADER = /* glsl */ `
     colour = mix(distant, colour, close);
 
     colour *= 0.72 + 0.42 * energy + 0.28 * vState.y;
-    colour += (vTint * 0.4 + 0.6) * birthFlash(vState.z) * 2.6;
+    float glare = birthGlare(vState.z);
+    // Burning hotter for a while after, in its own colour rather than in white.
+    colour *= 1.0 + 0.85 * birthFlash(vState.z);
+    colour += (vTint * 0.55 + 0.45) * glare * 1.7;
     gl_FragColor = vec4(colour, 1.0);
     #include <colorspace_fragment>
   }

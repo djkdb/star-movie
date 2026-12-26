@@ -8,7 +8,10 @@
  * into the file rather than living in the DOM.
  */
 
+import { chronicleMoment, type Chronicle } from './chronicleModel';
 import { getRegisteredCanvas } from './galaxyCapture';
+import { getVisibleSkyLabels } from './SkyLabels';
+import { GENRE_STAR_HUES } from './starVisualModel';
 import {
   buildReelCaptions,
   captionAt,
@@ -119,7 +122,7 @@ function drawCaption(
   setTracking(ctx, 0);
   // Cards sit low: the top third of a Reel is where the account header lands.
   const blockCenter = REEL_HEIGHT * 0.76;
-  const headlineSize = lines.length > 1 ? 92 : 132;
+  const headlineSize = lines.length > 1 ? 108 : 132;
   const lineHeight = headlineSize * 1.28;
   const headlineTop = blockCenter - ((lines.length - 1) * lineHeight) / 2;
 
@@ -135,12 +138,15 @@ function drawCaption(
   // Heavier than the interface: a caption competes with the sky behind it and
   // with whatever the platform draws on top.
   ctx.font = `800 ${headlineSize}px ${CAPTION_FONT}`;
-  ctx.shadowColor = 'rgba(122, 165, 255, 0.5)';
-  ctx.shadowBlur = 44;
+  setTracking(ctx, headlineSize * -0.045);
+  // A dark hush behind the words rather than a coloured glow around them.
+  ctx.shadowColor = 'rgba(3, 5, 14, 0.85)';
+  ctx.shadowBlur = 48;
   lines.forEach((line, index) => {
     ctx.fillText(line, REEL_WIDTH / 2, headlineTop + index * lineHeight);
   });
   ctx.shadowBlur = 0;
+  setTracking(ctx, -0.6);
 
   if (caption.sub !== '') {
     ctx.fillStyle = 'rgba(188, 198, 224, 0.94)';
@@ -152,14 +158,6 @@ function drawCaption(
     );
   }
   ctx.restore();
-}
-
-function drawProgress(ctx: CanvasRenderingContext2D, elapsedMs: number): void {
-  const progress = Math.min(1, elapsedMs / REEL_DURATION_MS);
-  ctx.fillStyle = 'rgba(122, 165, 255, 0.22)';
-  ctx.fillRect(0, REEL_HEIGHT - 6, REEL_WIDTH, 3);
-  ctx.fillStyle = '#7aa5ff';
-  ctx.fillRect(0, REEL_HEIGHT - 6, REEL_WIDTH * progress, 3);
 }
 
 function triggerDownload(blob: Blob, filename: string): void {
@@ -174,8 +172,98 @@ function triggerDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Bars in the strip that fills up as the years go by. */
+const TRACK_BARS = 120;
+
+function drawNames(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `600 34px ${CAPTION_FONT}`;
+  setTracking(ctx, -0.7);
+  ctx.shadowColor = 'rgba(2, 4, 14, 0.95)';
+  ctx.shadowBlur = 16;
+  for (const { text, x, y, opacity } of getVisibleSkyLabels()) {
+    // Below this line the year is being told; a name there would tangle in it.
+    if (y > 0.66) continue;
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = 'rgba(232, 239, 255, 0.94)';
+    ctx.fillText(text, x * REEL_WIDTH, y * REEL_HEIGHT + 24);
+  }
+  ctx.restore();
+}
+
+/** The years going by: a date, a title, and a strip that fills with colour. */
+function drawChronicle(
+  ctx: CanvasRenderingContext2D,
+  chronicle: Chronicle,
+  seconds: number,
+): void {
+  const { count, work } = chronicleMoment(chronicle, seconds);
+  const rise = Math.min(1, Math.max(0, (seconds - chronicle.from + 0.4) / 0.5));
+  const fall = Math.min(1, Math.max(0, (chronicle.to + 0.75 - seconds) / 0.5));
+  const alpha = Math.min(rise, fall);
+  if (alpha <= 0 || chronicle.works.length === 0) return;
+  const shown = work ?? chronicle.works[0]!;
+  const left = 84;
+  const right = REEL_WIDTH - 84;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#f3f6ff';
+  ctx.font = `800 236px ${CAPTION_FONT}`;
+  setTracking(ctx, -13);
+  ctx.fillText(shown.watchedDate.slice(0, 4), left - 8, 1_470);
+
+  ctx.font = `650 50px ${CAPTION_FONT}`;
+  setTracking(ctx, -1.4);
+  let title = shown.title;
+  while (ctx.measureText(title).width > 660 && title.length > 2) title = `${title.slice(0, -2)}…`;
+  ctx.fillText(title, left, 1_556);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(200, 212, 242, 0.86)';
+  ctx.font = `500 38px ${CAPTION_FONT}`;
+  setTracking(ctx, 0);
+  ctx.fillText(`${Math.max(count, 1)}번째 별`, right, 1_556);
+
+  const bars = Math.min(TRACK_BARS, chronicle.works.length);
+  const slot = (right - left) / bars;
+  for (let bar = 0; bar < bars; bar += 1) {
+    const at = Math.floor((bar * chronicle.works.length) / bars);
+    const lit = at < count;
+    ctx.globalAlpha = alpha * (lit ? 1 : 0.17);
+    ctx.fillStyle = GENRE_STAR_HUES[chronicle.works[at]!.genre];
+    const height = lit ? 44 : 18;
+    ctx.fillRect(left + bar * slot, 1_632 - height / 2, Math.max(1.5, slot - 3), height);
+  }
+  ctx.restore();
+}
+
+export interface ReelFrame {
+  captions: readonly ReelCaption[];
+  chronicle: Chronicle;
+  elapsedMs: number;
+}
+
+/** One finished frame of the clip: the sky, its names, and the telling. */
+export function composeReelFrame(
+  ctx: CanvasRenderingContext2D,
+  scene: HTMLCanvasElement,
+  { captions, chronicle, elapsedMs }: ReelFrame,
+): void {
+  drawSceneFrame(ctx, scene);
+  drawNames(ctx);
+  drawScrim(ctx);
+  drawChronicle(ctx, chronicle, elapsedMs / 1_000);
+  const caption = captionAt(captions, elapsedMs);
+  if (caption !== null) drawCaption(ctx, caption, captionOpacity(caption, elapsedMs));
+}
+
 export interface RecordReelOptions {
   stats: ReelStats;
+  /** The archive in the order it was watched, timed to the camera. */
+  chronicle: Chronicle;
   /** Clip clock origin — shared with the camera tour so captions line up. */
   startedAtMs: number;
   /** 0..1, for the progress readout in the UI. */
@@ -258,11 +346,7 @@ async function runRecording(
   await new Promise<void>((resolve) => {
     const step = () => {
       const elapsed = clock() - options.startedAtMs;
-      drawSceneFrame(ctx, scene);
-      drawScrim(ctx);
-      const caption = captionAt(captions, elapsed);
-      if (caption !== null) drawCaption(ctx, caption, captionOpacity(caption, elapsed));
-      drawProgress(ctx, elapsed);
+      composeReelFrame(ctx, scene, { captions, chronicle: options.chronicle, elapsedMs: elapsed });
       options.onProgress?.(Math.min(1, elapsed / REEL_DURATION_MS));
 
       // A short tail past the end so the closing card is not clipped by the

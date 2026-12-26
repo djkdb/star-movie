@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { SPACE_CAMERA_HOME_POSE } from '../scene/backgroundModel';
+import { homePoseFor } from '../scene/homeFraming';
 import type { ArchiveStoreApi } from '../store/archiveStore';
 
 /**
  * The default free-view pose the recenter button eases the camera back to —
  * the same framing the opening arrival flight lands on.
  */
-const HOME_POSE = SPACE_CAMERA_HOME_POSE;
 
 interface AmbientAudio {
   context: AudioContext;
@@ -138,7 +137,9 @@ export function SkyUtilities({ store }: { store: ArchiveStoreApi }) {
   };
 
   const recenter = () => {
-    store.getState().commands.requestCameraHome(HOME_POSE);
+    store.getState().commands.requestCameraHome(
+      homePoseFor(window.innerWidth / Math.max(window.innerHeight, 1)),
+    );
   };
 
   const launchFireworks = () => {
