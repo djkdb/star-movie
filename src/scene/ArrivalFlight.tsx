@@ -17,6 +17,13 @@ const SKIP_EVENTS = ['pointerdown', 'wheel', 'keydown', 'touchstart'] as const;
  * Clamping spends the flight in rendered frames instead of wall-clock time.
  */
 const MAX_FRAME_STEP_SECONDS = 1 / 30;
+/**
+ * Once start-up is over a slow device keeps up with the clock instead: held to
+ * the same slice for good, fifteen frames a second made the opening twice as
+ * long for exactly the people with the least patience for it.
+ */
+const START_UP_FRAMES = 12;
+const MAX_LATER_STEP_SECONDS = 1 / 10;
 
 export interface ArrivalFlightProps {
   homePose: CameraPose;
@@ -49,6 +56,7 @@ export function ArrivalFlight({
   const landedRef = useRef(false);
   const finishedRef = useRef(false);
   const skippedRef = useRef(false);
+  const framesRef = useRef(0);
 
   useEffect(() => {
     if (!enabled) return;
@@ -66,7 +74,11 @@ export function ArrivalFlight({
   useFrame((_, deltaSeconds) => {
     if (!enabled || finishedRef.current) return;
 
-    clock.current += Math.min(deltaSeconds, MAX_FRAME_STEP_SECONDS);
+    framesRef.current += 1;
+    clock.current += Math.min(
+      deltaSeconds,
+      framesRef.current <= START_UP_FRAMES ? MAX_FRAME_STEP_SECONDS : MAX_LATER_STEP_SECONDS,
+    );
     if (!landedRef.current) {
       const sample = sampleArrivalFlight(clock.current, homePose);
       const landed = sample.completed || skippedRef.current;
